@@ -1,0 +1,11 @@
+TITLE: Teachers' autonomy support and structure, students' need satisfaction and intention to be active (wave 1)
+DATA: FILE = C:\Users\researcher\OneDrive - University\Projects\PE motivation 2026\data\students_wave1_cleaned.dat;
+VARIABLE: NAMES = school class student gender age as1-as6 cs1-cs6 ns1-ns9 intention int1-int4 effort1-effort3 lessons;
+  MISSING = ALL (-999);
+  CLUSTER = class;
+DEFINE: girl = gender - 1;
+ANALYSIS: TYPE = COMPLEX; ESTIMATOR = MLR;
+MODEL: autsup BY as1-as6; struct BY cs1-cs6; need BY ns1-ns9;
+  need ON autsup struct girl;
+  intention ON need; ! intention is the single item; int1-int4 are for a later model with the full scale
+OUTPUT: STDYX;

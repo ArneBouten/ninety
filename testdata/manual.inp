@@ -1,0 +1,13 @@
+TITLE: hand-written USEVARIABLES with problems
+DATA: FILE = manual.dat;
+VARIABLE: NAMES = id cl y1-y6 x1 x2 w;
+  USEVARIABLES = newx y1-y6 x1 x2;
+  CATEGORICAL = y1-y3 w;
+  CLUSTER = cl;
+DEFINE: newx = x1 + x2;
+ANALYSIS: TYPE = TWOLEVEL;
+MODEL: %WITHIN%
+  f BY y1-y6;
+  f ON x1;
+  %BETWEEN%
+  fb BY y1-y6;

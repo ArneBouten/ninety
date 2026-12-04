@@ -1,0 +1,6 @@
+TITLE: path model
+DATA: FILE = survey.dat;
+VARIABLE: NAMES = id anxiety efficacy motiv grade sex
+  MISSING = ALL (-99);
+MODEL: motiv ON anxety efficacy
+  grade ON motiv;

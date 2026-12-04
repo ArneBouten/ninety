@@ -1,0 +1,6 @@
+TITLE: latent profile analysis
+DATA: FILE = mix.dat;
+VARIABLE: NAMES = id y1-y6 x1 x2;
+  CLASSES = c (3);
+ANALYSIS: TYPE = MIXTURE;
+MODEL: %OVERALL%

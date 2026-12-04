@@ -1,0 +1,7 @@
+TITLE: path model with a typo and a missing semicolon
+DATA: FILE = C:\Users\someone\OneDrive - Universiteit Gent\Projects\Motivation study 2026\data\wave2_cleaned_final.dat;
+VARIABLE: NAMES = id anxiety efficacy motiv grade sex
+    MISSING = ALL (-99);
+DEFINE: anxsq = anxiety*anxiety;
+MODEL: motiv ON anxety efficacy anxsq
+  grade ON motiv;
