@@ -2,9 +2,9 @@ package main
 
 import (
 	"fmt"
+	"github.com/ArneBouten/ninety/tidy"
 	"os"
 	"path/filepath"
-	"github.com/ArneBouten/ninety/tidy"
 )
 
 func main() {
@@ -16,9 +16,15 @@ func main() {
 			continue
 		}
 		fmt.Println("##", filepath.Base(f))
-		for _, c := range r.Changes { fmt.Println("  +", c) }
-		for _, p := range r.Problems { fmt.Printf("  %s L%d: %s\n", p.Level, p.Line, p.Msg) }
+		for _, c := range r.Changes {
+			fmt.Println("  +", c)
+		}
+		for _, p := range r.Problems {
+			fmt.Printf("  %s L%d: %s\n", p.Level, p.Line, p.Msg)
+		}
 		r2 := tidy.Tidy(r.Text, tidy.Options{})
-		if r2.Text != r.Text { fmt.Println("  !! NOT IDEMPOTENT") }
+		if r2.Text != r.Text {
+			fmt.Println("  !! NOT IDEMPOTENT")
+		}
 	}
 }

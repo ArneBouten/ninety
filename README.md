@@ -42,7 +42,8 @@ first time you open them.
 | USEVARIABLES | written from MODEL, CATEGORICAL, WITHIN, BETWEEN and related lists, with new DEFINE variables last; a list you wrote yourself is only checked |
 | Names in MODEL | checked against NAMES, factors, random effects and DEFINE |
 | Semicolons | statements that run into each other |
-| Data file | rows with fewer values than NAMES (Mplus would read across rows) |
+| Data file | rows with fewer values than NAMES (Mplus would read across rows), and a header row of variable names |
+| Text encoding | a byte order mark is removed; on Windows, a UTF-8 file with accented letters is saved as Windows-1252, the encoding Mplus reads |
 | Names over 8 characters | flagged, because Mplus output shortens them |
 
 Ninety leaves USEVARIABLES to you for mixture models, EFA and BASIC runs,
@@ -55,4 +56,6 @@ Go 1.27 or later. `./build.sh 0.1.0` builds every release file into `dist/`
 (it needs `go-winres` and `lipo` from `go install github.com/tc-hib/go-winres@latest`
 and `go install github.com/konoui/lipo@latest`). `go test ./tidy` runs the tests;
 they also run over the Mplus User's Guide examples when those are in `$NINETY_EXAMPLES`.
+`go test ./tidy -run '^$' -fuzz FuzzTidy` checks that tidying never changes what Mplus
+reads, is stable on a second run, and leaves no line over 90 characters unreported.
 The website is in `site/`.

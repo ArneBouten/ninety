@@ -11,6 +11,8 @@ import (
 
 func attachConsole() {}
 
+const caseInsensitiveFS = false
+
 func dataDir() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".local", "share", "ninety")
@@ -47,6 +49,15 @@ func openFile(path string) { exec.Command("xdg-open", path).Start() }
 
 func defaultAction() { fmt.Print(usage) }
 
-func install(bool) { fmt.Println("On Linux, put ninety on your PATH and run: ninety run model.inp") }
+func install(bool) {
+	fmt.Println("On Linux there is no right-click menu. Put ninety on your PATH and use:")
+	for _, a := range actions {
+		fmt.Printf("  ninety %s model.inp    (%s)\n", a.verb, a.label)
+	}
+}
 
-func uninstall() {}
+func uninstall() {
+	if !quiet {
+		fmt.Println("Remove the ninety program from your PATH; nothing else was installed.")
+	}
+}

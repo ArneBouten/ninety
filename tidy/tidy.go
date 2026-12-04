@@ -57,18 +57,28 @@ const Marker = "! Ninety keeps USEVARIABLES up to date. Delete this line to edit
 var markerRe = regexp.MustCompile(`(?i)^\s*!\s*Ninety keeps USEVARIABLES up to date`)
 
 func Tidy(src string, opt Options) Result {
+	// Keep the file's own line ending: CRLF (Windows), LF, or CR alone (old Mac files).
+	// A stray CR inside an LF or CRLF file is read as a line break, as Mplus does.
 	eol := "\n"
-	if strings.Contains(src, "\r\n") {
+	switch {
+	case strings.Contains(src, "\r\n"):
 		eol = "\r\n"
+	case strings.Contains(src, "\r") && !strings.Contains(src, "\n"):
+		eol = "\r"
 	}
-	trailing := strings.HasSuffix(src, "\n")
-	body := strings.TrimSuffix(strings.TrimSuffix(src, "\n"), "\r")
-	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	norm := strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
+	trailing := strings.HasSuffix(norm, "\n")
+	lines := strings.Split(strings.TrimSuffix(norm, "\n"), "\n")
 	if src == "" {
 		lines = nil
 	}
 
 	var res Result
+	// Mplus can't read a file that starts with a UTF-8 byte order mark.
+	if len(lines) > 0 && strings.HasPrefix(lines[0], "\uFEFF") {
+		lines[0] = strings.TrimPrefix(lines[0], "\uFEFF")
+		res.Changes = append(res.Changes, "Removed the byte order mark at the start, which Mplus can't read.")
+	}
 	lines = res.useVariables(lines)
 	lines = res.wrap(lines)
 	res.check(lines, opt)
@@ -116,6 +126,10 @@ func (r *Result) useVariables(lines []string) []string {
 		}
 		if marker < 0 {
 			return lines // written by hand: only checked later
+		}
+		if !startsLine(d, *v.usevStmt) {
+			r.add(Note, first+1, "USEVARIABLES left as it is: it shares a line with other code.")
+			return lines
 		}
 	}
 
@@ -197,6 +211,17 @@ func sameSet(a, b []string) bool {
 	return true
 }
 
+// startsLine: the statement is the first code on its first line.
+func startsLine(d *doc, st statement) bool {
+	ln := st.firstLine()
+	for _, p := range st.pieces {
+		if p.line == ln {
+			return strings.TrimSpace(d.info[ln].code[:p.col]) == "" || strings.HasSuffix(strings.TrimSpace(d.info[ln].code[:p.col]), ":") && strings.Count(d.info[ln].code[:p.col], ";") == 0
+		}
+	}
+	return false
+}
+
 // endsStatement: the line's code holds one ';', at its end.
 func endsStatement(code string) bool {
 	t := strings.TrimRight(code, " \t")
@@ -263,7 +288,10 @@ func (r *Result) check(lines []string, opt Options) {
 			r.add(Error, i+1, "Line is %d characters; Mplus reads only the first %d.", len(ln), MaxLine)
 		}
 	}
+	before := len(r.Problems)
 	r.checkSemicolons(d)
+	// A missing semicolon makes NAMES swallow the next option, so its count is wrong.
+	statementsOK := len(r.Problems) == before
 
 	v := d.readVars()
 	if !v.ok {
@@ -272,8 +300,10 @@ func (r *Result) check(lines []string, opt Options) {
 		}
 		return
 	}
-	if d.has("MONTECARLO") || strings.HasPrefix(v.manual, "a DATA transformation") {
-		r.checkData(d, v, opt)
+	if d.has("MONTECARLO") || v.transform {
+		if statementsOK {
+			r.checkData(d, v, opt)
+		}
 		return
 	}
 
@@ -381,7 +411,9 @@ func (r *Result) check(lines []string, opt Options) {
 		r.add(Warning, v.namesAt+1, "Longer than 8 characters, so cut short in Mplus output: %s.", strings.Join(long, " "))
 	}
 
-	r.checkData(d, v, opt)
+	if statementsOK {
+		r.checkData(d, v, opt)
+	}
 }
 
 var optionLineRe = regexp.MustCompile(`^\s*[A-Za-z][A-Za-z0-9]*\s*(=|\b(?i:IS|ARE)\b)`)
@@ -478,6 +510,11 @@ func (r *Result) checkData(d *doc, v *vars, opt Options) {
 	if !filepath.IsAbs(path) && !strings.Contains(path, ":") {
 		path = filepath.Join(opt.Dir, file)
 	}
+	// Network shares and devices are left alone: opening one from a downloaded input
+	// could reach another computer or wait forever.
+	if strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, "//") || isDevice(file) || isDevice(path) {
+		return
+	}
 	head, err := opt.ReadHead(path)
 	if err != nil {
 		r.add(Warning, line+1, "Can't find the data file %s.", file)
@@ -496,14 +533,34 @@ func (r *Result) checkData(d *doc, v *vars, opt Options) {
 	n := len(strings.FieldsFunc(row, func(c rune) bool { return c == ' ' || c == '\t' || c == ',' }))
 	want := len(v.names.names)
 	switch {
-	case n == 0 || n == want:
-	case !strings.ContainsAny(row, "0123456789.*"):
-		r.add(Error, line+1, "The first row of %s holds text. Mplus needs numbers only, without variable names.", file)
+	case n == 0:
+	case hasText(row):
+		r.add(Error, line+1, "The first row of %s holds names or text. Mplus needs numbers only, without a header row.", file)
+	case n == want:
 	case n < want:
 		r.add(Error, v.namesAt+1, "NAMES lists %s, but rows in %s have %d values. Mplus would read across rows and mix up the data.", plural(want, "variable"), file, n)
 	default:
 		r.add(Note, v.namesAt+1, "Rows in %s have %d values and NAMES lists %d. Mplus ignores the last %d.", file, n, want, n-want)
 	}
+}
+
+// hasText: a value in the row starts with a letter, as a variable name does.
+// Numbers, signs, decimal points and the missing-value marks . and * don't.
+func hasText(row string) bool {
+	for _, f := range strings.FieldsFunc(row, func(c rune) bool { return c == ' ' || c == '\t' || c == ',' }) {
+		c := f[0]
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' {
+			return true
+		}
+	}
+	return false
+}
+
+var deviceRe = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\..*)?$`)
+
+func isDevice(path string) bool {
+	slashed := strings.ReplaceAll(path, `\`, "/")
+	return deviceRe.MatchString(filepath.Base(slashed)) || strings.HasPrefix(slashed, "/dev/")
 }
 
 // suggest finds the closest name within two edits.

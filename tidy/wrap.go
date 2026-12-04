@@ -9,6 +9,15 @@ import (
 // wrap rewrites every line longer than MaxLine. Lines that fit stay exactly as they are.
 func (r *Result) wrap(lines []string) []string {
 	info := scanLines(lines)
+	// File paths are only split in DATA and SAVEDATA. Elsewhere a value with a /
+	// is a formula (DEFINE, MODEL CONSTRAINT), and quotes would break it.
+	pathOK := make([]bool, len(lines))
+	for _, s := range parse(lines).sections {
+		ok := s.name == "SAVEDATA" || s.name == "DATA" || strings.HasPrefix(s.name, "DATA ")
+		for _, p := range s.pieces {
+			pathOK[p.line] = ok
+		}
+	}
 	var out []string
 	wrapped, paths := 0, 0
 	for i, ln := range lines {
@@ -30,7 +39,7 @@ func (r *Result) wrap(lines []string) []string {
 		case li.quoteStart:
 			repl = nil // inside a path that already spans lines
 		default:
-			repl, isPath = wrapCode(ln, li)
+			repl, isPath = wrapCode(ln, li, pathOK[i])
 		}
 		if repl == nil {
 			out = append(out, ln)
@@ -72,7 +81,7 @@ func wrapWords(text, indent, prefix string) []string {
 }
 
 // wrapCode wraps a line of code and moves its comment onto lines of its own above it.
-func wrapCode(ln string, li lineInfo) ([]string, bool) {
+func wrapCode(ln string, li lineInfo, pathOK bool) ([]string, bool) {
 	indent := leading(ln)
 	code, comment := ln, ""
 	if li.commentAt >= 0 {
@@ -80,33 +89,46 @@ func wrapCode(ln string, li lineInfo) ([]string, bool) {
 	}
 	code = strings.TrimRight(code, " \t")
 
-	var out []string
-	if comment != "" {
-		text := strings.TrimLeft(comment, "!")
-		if strings.TrimSpace(code) == "" {
-			return wrapWords(text, indent, "! "), false
+	// A block comment (!* ... *!) runs on over the next lines without '!', and it must
+	// stay after the code on its line, or the code would end up inside it.
+	block := strings.HasPrefix(comment, "!*")
+	var commentLines []string
+	switch {
+	case comment == "":
+	case block:
+		commentLines = wrapWords(comment, indent, "")
+	default:
+		commentLines = wrapWords(strings.TrimLeft(comment, "!"), indent, "! ")
+	}
+	if strings.TrimSpace(code) == "" {
+		return commentLines, false
+	}
+	codeLines := []string{code}
+	isPath := false
+	if len(code) > MaxLine {
+		codeLines, isPath = wrapAtoms(code, indent, pathOK)
+		if codeLines == nil {
+			return nil, false
 		}
-		out = append(out, wrapWords(text, indent, "! ")...)
 	}
-	if len(code) <= MaxLine {
-		return append(out, code), false
+	if block {
+		return append(codeLines, commentLines...), isPath
 	}
-	lines, isPath := wrapAtoms(code, indent)
-	if lines == nil {
-		return nil, false
-	}
-	return append(out, lines...), isPath
+	return append(commentLines, codeLines...), isPath
 }
 
 var pathValRe = regexp.MustCompile(`(?i)(?:=|\bIS\b)[ \t]*("[^"]*"|[^";]*[\\/][^";]*)`)
 
 // atoms splits code at blanks, keeping quoted strings and file paths whole.
-func atoms(code string) []string {
+func atoms(code string, pathOK bool) []string {
 	var out []string
 	var cur strings.Builder
 	inQ := false
 	whole := map[int]int{} // start -> end of a path value that must stay one atom
 	for _, m := range pathValRe.FindAllStringSubmatchIndex(code, -1) {
+		if !pathOK {
+			break
+		}
 		v := strings.TrimRight(code[m[2]:m[3]], " \t")
 		if strings.ContainsAny(v, `\/`) {
 			whole[m[2]] = m[2] + len(v)
@@ -114,6 +136,10 @@ func atoms(code string) []string {
 	}
 	for i := 0; i < len(code); i++ {
 		if end, ok := whole[i]; ok && !inQ {
+			if cur.Len() > 0 { // "FILE=path": the path becomes an atom of its own
+				out = append(out, cur.String())
+				cur.Reset()
+			}
 			cur.WriteString(code[i:end])
 			i = end - 1
 			continue
@@ -137,8 +163,8 @@ func atoms(code string) []string {
 	return out
 }
 
-func wrapAtoms(code, indent string) ([]string, bool) {
-	as := atoms(code)
+func wrapAtoms(code, indent string, pathOK bool) ([]string, bool) {
+	as := atoms(code, pathOK)
 	if len(as) == 0 {
 		return nil, false
 	}
@@ -151,7 +177,7 @@ func wrapAtoms(code, indent string) ([]string, bool) {
 	isPath := false
 	start := 1
 	if len(cur) > MaxLine {
-		if !looksLikePath(as[0]) {
+		if !looksLikePath(as, 0) {
 			return nil, false
 		}
 		cur = indent
@@ -167,7 +193,7 @@ func wrapAtoms(code, indent string) ([]string, bool) {
 			cur += sep + a
 			continue
 		}
-		if looksLikePath(a) && len(cont)+len(a) > MaxLine {
+		if pathOK && looksLikePath(as, i) && len(cont)+len(a) > MaxLine {
 			// Start the path on this line when there is room for a useful part of it.
 			if MaxLine-len(cur) < 20 {
 				out = append(out, cur)
@@ -206,8 +232,16 @@ func startsHeader(rest []string) bool {
 	return name != ""
 }
 
-func looksLikePath(a string) bool {
-	return strings.ContainsAny(a, `\/`) && len(a) > 20
+// looksLikePath: a value after = or IS that holds a folder separator and, apart from
+// its own outer quotes, no quote characters.
+func looksLikePath(as []string, i int) bool {
+	a := as[i]
+	core := strings.Trim(strings.TrimRight(a, ";"), `"`)
+	if !strings.ContainsAny(core, `\/`) || len(a) <= 20 || strings.Contains(core, `"`) || i == 0 {
+		return false
+	}
+	prev := strings.ToUpper(as[i-1])
+	return strings.HasSuffix(prev, "=") || prev == "IS" || prev == "ARE"
 }
 
 // splitPath puts a file path in quotes and breaks it after separators. Mplus joins the
@@ -234,6 +268,10 @@ func splitPath(prefix, atom string) []string {
 		}
 		if cut <= 0 {
 			cut = room
+			// Never cut inside a multi-byte character such as é in a folder name.
+			for cut > 1 && cut < len(rest) && rest[cut]&0xC0 == 0x80 {
+				cut--
+			}
 		}
 		out = append(out, line+rest[:cut])
 		rest = rest[cut:]

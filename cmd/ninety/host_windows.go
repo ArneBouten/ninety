@@ -40,18 +40,20 @@ func attachConsole() {
 	fmt.Println()
 }
 
-func dataDir() string {
-	base := os.Getenv("LOCALAPPDATA")
-	if base == "" {
-		base, _ = os.UserCacheDir()
+func dataDir() string { return filepath.Join(localAppData(), "Ninety") }
+
+func localAppData() string {
+	if p, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil && p != "" {
+		return p
 	}
-	return filepath.Join(base, "Ninety")
+	return os.Getenv("LOCALAPPDATA")
 }
 
-func installDir() string {
-	base := os.Getenv("LOCALAPPDATA")
-	return filepath.Join(base, "Programs", "Ninety")
-}
+func installDir() string { return filepath.Join(localAppData(), "Programs", "Ninety") }
+
+const caseInsensitiveFS = true
+
+const shcneAssocChanged = 0x08000000
 
 func msgBox(text, title string, style uint32) int32 {
 	t, _ := windows.UTF16PtrFromString(text)
@@ -66,7 +68,7 @@ func alert(title, msg string) {
 
 // confirm shows the problems and asks whether to run anyway (OK) or stop (Cancel).
 func confirm(title, msg, okLabel string) bool {
-	text := msg + "\n\nRun anyway?"
+	text := msg + "\n\n" + okLabel + "?"
 	return msgBox(text, title, windows.MB_OKCANCEL|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2) == 1 // IDOK
 }
 
@@ -181,27 +183,26 @@ func install(fromDoubleClick bool) {
 		}
 	}
 	q := `"` + exe + `"`
-	steps := []struct {
+	type step struct {
 		path   string
 		values map[string]string
-	}{
-		{menuKey, map[string]string{"MUIVerb": "Ninety", "Icon": exe + ",0", "SubCommands": ""}},
-		{menuKey + `\shell\1run`, map[string]string{"MUIVerb": "Tidy and run in Mplus"}},
-		{menuKey + `\shell\1run\command`, map[string]string{"": q + ` run "%1"`}},
-		{menuKey + `\shell\2tidy`, map[string]string{"MUIVerb": "Tidy"}},
-		{menuKey + `\shell\2tidy\command`, map[string]string{"": q + ` menu-tidy "%1"`}},
-		{menuKey + `\shell\3undo`, map[string]string{"MUIVerb": "Undo last tidy"}},
-		{menuKey + `\shell\3undo\command`, map[string]string{"": q + ` undo "%1"`}},
-		{uninstallKey, map[string]string{
-			"DisplayName":     "Ninety for Mplus",
-			"DisplayVersion":  version,
-			"Publisher":       "Arne Bouten",
-			"DisplayIcon":     exe,
-			"InstallLocation": installDir(),
-			"UninstallString": q + " uninstall",
-			"URLInfoAbout":    "https://github.com/ArneBouten/ninety",
-		}},
 	}
+	steps := []step{{menuKey, map[string]string{"MUIVerb": "Ninety", "Icon": exe + ",0", "SubCommands": ""}}}
+	for i, a := range actions {
+		key := fmt.Sprintf(`%s\shell\%d%s`, menuKey, i+1, a.verb)
+		steps = append(steps,
+			step{key, map[string]string{"MUIVerb": a.label}},
+			step{key + `\command`, map[string]string{"": q + " " + a.verb + ` "%1"`}})
+	}
+	steps = append(steps, step{uninstallKey, map[string]string{
+		"DisplayName":     "Ninety for Mplus",
+		"DisplayVersion":  version,
+		"Publisher":       "Arne Bouten",
+		"DisplayIcon":     exe,
+		"InstallLocation": installDir(),
+		"UninstallString": q + " uninstall",
+		"URLInfoAbout":    "https://github.com/ArneBouten/ninety",
+	}})
 	for _, s := range steps {
 		if err := setKey(s.path, s.values); err != nil {
 			alert(appName, "Ninety could not be installed: "+err.Error())
@@ -214,7 +215,7 @@ func install(fromDoubleClick bool) {
 		k.SetDWordValue("EstimatedSize", 4096)
 		k.Close()
 	}
-	procChangeNotify.Call(0x08000000, 0, 0, 0) // SHCNE_ASSOCCHANGED
+	procChangeNotify.Call(shcneAssocChanged, 0, 0, 0)
 	if fromDoubleClick {
 		alert(appName, "Ninety is installed.\n\nRight-click an .inp file and choose Ninety. On Windows 11 it's under Show more options.")
 	}
@@ -235,11 +236,16 @@ func deleteTree(root registry.Key, path string) {
 func uninstall() {
 	deleteTree(registry.CURRENT_USER, menuKey)
 	deleteTree(registry.CURRENT_USER, uninstallKey)
-	procChangeNotify.Call(0x08000000, 0, 0, 0)
+	procChangeNotify.Call(shcneAssocChanged, 0, 0, 0)
 	dir := installDir()
 	// The program can't delete itself while it runs, so a short-lived cmd does it afterwards.
 	script := fmt.Sprintf(`ping -n 3 127.0.0.1 >nul & del /f /q "%s\ninety.exe" "%s\ninety.exe.old" & rmdir "%s"`, dir, dir, dir)
-	c := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
+	sys32, err := windows.GetSystemDirectory()
+	if err != nil {
+		alert(appName, "Ninety is removed from the menu. Delete the folder "+dir+" to finish.")
+		return
+	}
+	c := exec.Command(filepath.Join(sys32, "cmd.exe"))
 	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /c ` + script, CreationFlags: windows.CREATE_NO_WINDOW, HideWindow: true}
 	c.Start()
 	if !quiet {

@@ -15,6 +15,8 @@ func dataDir() string {
 	return filepath.Join(home, "Library", "Application Support", "Ninety")
 }
 
+const caseInsensitiveFS = true // the default APFS volume ignores case
+
 func installedExe() string { return filepath.Join(dataDir(), "ninety") }
 
 func servicesDir() string {
@@ -47,7 +49,7 @@ func confirm(title, msg, okLabel string) bool {
 }
 
 func notify(msg string) {
-	osa(fmt.Sprintf(`display notification %s with title "Ninety"`, applescript(msg)))
+	osa(fmt.Sprintf(`display notification %s with title %s`, applescript(msg), applescript(appName)))
 }
 
 func findMplus() string {
@@ -89,11 +91,14 @@ func defaultAction() {
 
 type quickAction struct{ name, verb string }
 
-var quickActions = []quickAction{
-	{"Tidy and run in Mplus", "run"},
-	{"Tidy for Mplus", "menu-tidy"},
-	{"Undo last Ninety tidy", "undo"},
-}
+// Quick Actions have no submenu of their own, so each name starts with Ninety.
+var quickActions = func() []quickAction {
+	var out []quickAction
+	for _, a := range actions {
+		out = append(out, quickAction{"Ninety: " + a.label, a.verb})
+	}
+	return out
+}()
 
 func install(fromDoubleClick bool) {
 	exe := installedExe()
@@ -122,7 +127,7 @@ func install(fromDoubleClick bool) {
 		}
 	}
 	exec.Command("/System/Library/CoreServices/pbs", "-update").Run()
-	msg := "Ninety is installed.\n\nRight-click an .inp file in Finder and choose Quick Actions."
+	msg := "Ninety is installed.\n\nRight-click an .inp file in Finder and choose Quick Actions.\n\nTo remove Ninety, run: ~/Library/Application\\ Support/Ninety/ninety uninstall"
 	fmt.Println(msg)
 	if fromDoubleClick {
 		alert(appName, msg)

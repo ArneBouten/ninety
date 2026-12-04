@@ -5,12 +5,21 @@
 //	ninety check FILE...   print problems without changing anything
 //	ninety run FILE        tidy, then run in Mplus and open the output
 //	ninety undo FILE       put back the version from before the last tidy
+//	ninety install         add Ninety to the right-click menu
 //	ninety uninstall
+//
+// menu-tidy is the right-click Tidy: like tidy, but it answers in a dialog.
+// tidy, check and the right-click actions exit with 1 when Ninety finds an error.
 package main
 
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"runtime"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/charmap"
 	"io"
 	"os"
 	"os/exec"
@@ -23,8 +32,17 @@ import (
 
 var version = "dev"
 
-// quiet skips the closing dialog, for scripted uninstalls.
+// quiet skips the closing dialog, for scripted uninstalls (Windows and Mac).
 var quiet bool
+
+// The right-click actions, in menu order, with one label on every platform.
+type action struct{ verb, label string }
+
+var actions = []action{
+	{"run", "Tidy and run in Mplus"},
+	{"menu-tidy", "Tidy"},
+	{"undo", "Undo last tidy"},
+}
 
 const appName = "Ninety"
 
@@ -86,6 +104,20 @@ func each(files []string, f func(string)) {
 // ---- tidying files ----
 
 func readHead(path string) ([]byte, error) {
+	fi, err := os.Stat(path)
+	if err != nil && !utf8.ValidString(path) {
+		// A name written in Windows-1252, as the Mplus editor saves it.
+		if p, derr := charmap.Windows1252.NewDecoder().String(path); derr == nil {
+			path = p
+			fi, err = os.Stat(path)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -102,22 +134,70 @@ func readHead(path string) ([]byte, error) {
 func process(path string, write bool) (tidy.Result, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return tidy.Result{}, err
+		return tidy.Result{}, friendly(path, err)
 	}
 	abs, _ := filepath.Abs(path)
 	r := tidy.Tidy(string(b), tidy.Options{Dir: filepath.Dir(abs), ReadHead: readHead})
+	if text, note := mplusEncoding(r.Text); note != "" {
+		r.Text = text
+		r.Changes = append(r.Changes, note)
+		r.Changed = true
+	}
 	if write && r.Changed {
 		if err := backup(abs, b); err != nil {
 			return r, fmt.Errorf("could not save a backup, so nothing was changed: %w", err)
 		}
 		if err := writeAtomic(abs, []byte(r.Text)); err != nil {
-			return r, err
+			return r, friendly(path, err)
 		}
 	}
 	return r, nil
 }
 
+// mplusEncoding converts a tidied UTF-8 file with accented letters to the Windows text
+// encoding (Windows-1252) that Mplus for Windows reads; otherwise Mplus can't find
+// a data file such as données.dat. Files that are plain ASCII stay as they are.
+func mplusEncoding(text string) (string, string) {
+	if runtime.GOOS != "windows" || !utf8.ValidString(text) || isASCII([]byte(text)) {
+		return text, ""
+	}
+	out, err := charmap.Windows1252.NewEncoder().String(text)
+	if err != nil {
+		return text, "" // has characters Windows-1252 lacks: leave it
+	}
+	return out, "Saved in the Windows text encoding Mplus reads, so accented letters work."
+}
+
+func isASCII(b []byte) bool {
+	for _, c := range b {
+		if c >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// userError is a message written for the person using Ninety.
+type userError string
+
+func (e userError) Error() string { return string(e) }
+
+// friendly turns file errors into words a user can act on.
+func friendly(path string, err error) error {
+	name := filepath.Base(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return userError("Ninety can't find " + name + ".")
+	case errors.Is(err, os.ErrPermission), strings.Contains(err.Error(), "being used by another process"):
+		return userError("Ninety can't change " + name + ". It may be read-only or open in a program that locks it.")
+	}
+	return fmt.Errorf("%s: %v", name, err)
+}
+
 func writeAtomic(path string, data []byte) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target // write through a link, don't replace it
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -126,15 +206,17 @@ func writeAtomic(path string, data []byte) error {
 	if err != nil {
 		return os.WriteFile(path, data, info.Mode().Perm())
 	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
+	name := tmp.Name()
+	_, werr := tmp.Write(data)
+	serr := tmp.Sync()
+	cerr := tmp.Close()
+	if err := errors.Join(werr, serr, cerr); err != nil {
+		os.Remove(name)
 		return err
 	}
-	tmp.Close()
-	os.Chmod(tmp.Name(), info.Mode().Perm())
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
+	os.Chmod(name, info.Mode().Perm())
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
 		return os.WriteFile(path, data, info.Mode().Perm())
 	}
 	return nil
@@ -149,7 +231,7 @@ func cli(files []string, write bool) int {
 	for _, f := range files {
 		r, err := process(f, write)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", f, err)
+			fmt.Fprintln(os.Stderr, err)
 			code = 1
 			continue
 		}
@@ -178,7 +260,19 @@ func report(path string, r tidy.Result, showChanges bool) string {
 	return b.String()
 }
 
+// shown makes text readable on screen when it holds a file name in Windows-1252.
+func shown(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	if d, err := charmap.Windows1252.NewDecoder().String(s); err == nil {
+		return d
+	}
+	return strings.ToValidUTF8(s, "?")
+}
+
 func problemLine(name string, p tidy.Problem) string {
+	p.Msg = shown(p.Msg)
 	where := name
 	if p.Line > 0 {
 		where = fmt.Sprintf("%s line %d", name, p.Line)
@@ -203,9 +297,9 @@ func dialogProblems(r tidy.Result) string {
 			continue
 		}
 		if p.Line > 0 {
-			lines = append(lines, fmt.Sprintf("Line %d: %s", p.Line, p.Msg))
+			lines = append(lines, fmt.Sprintf("Line %d: %s", p.Line, shown(p.Msg)))
 		} else {
-			lines = append(lines, p.Msg)
+			lines = append(lines, shown(p.Msg))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -229,7 +323,7 @@ func menuTidy(path string) {
 	}
 	for _, p := range r.Problems {
 		if p.Level == tidy.Note {
-			parts = append(parts, p.Msg)
+			parts = append(parts, shown(p.Msg))
 		}
 	}
 	if len(parts) == 0 {
@@ -262,7 +356,12 @@ func menuRun(path string) {
 	out := strings.TrimSuffix(abs, filepath.Ext(abs)) + ".out"
 	start := time.Now()
 	if err := runMplus(mplus, abs, out); err != nil {
-		alert(appName, "Mplus stopped with an error: "+err.Error())
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			alert(appName, "Ninety couldn't start Mplus ("+mplus+"). Run the file from the Mplus editor instead.")
+			return
+		}
+		// Mplus exits with an error code when the input has errors; its output says why.
 	}
 	if fi, err := os.Stat(out); err != nil || fi.ModTime().Before(start.Add(-2*time.Second)) {
 		alert(appName, "Mplus didn't write "+filepath.Base(out)+".")
@@ -306,14 +405,22 @@ func firstExisting(paths ...string) string {
 
 // ---- backups ----
 
-func backupDir(abs string) string {
-	key := strings.ToLower(abs)
-	h := uint64(1469598103934665603)
-	for i := 0; i < len(key); i++ {
-		h ^= uint64(key[i])
-		h *= 1099511628211
+// storeDir is where backups live; NINETY_DATA moves it (for tests).
+func storeDir() string {
+	if d := os.Getenv("NINETY_DATA"); d != "" {
+		return d
 	}
-	return filepath.Join(dataDir(), "backups", fmt.Sprintf("%016x", h))
+	return dataDir()
+}
+
+func backupDir(abs string) string {
+	key := abs
+	if caseInsensitiveFS {
+		key = strings.ToLower(abs)
+	}
+	h := fnv.New64a()
+	h.Write([]byte(key))
+	return filepath.Join(storeDir(), "backups", fmt.Sprintf("%016x", h.Sum64()))
 }
 
 func backup(abs string, data []byte) error {
@@ -325,23 +432,43 @@ func backup(abs string, data []byte) error {
 	if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 		return err
 	}
-	entries, _ := os.ReadDir(dir)
+	entries := backupsOf(dir, abs)
 	for i := 0; i < len(entries)-20; i++ {
-		os.Remove(filepath.Join(dir, entries[i].Name()))
+		os.Remove(filepath.Join(dir, entries[i]))
 	}
 	return nil
 }
 
+// backupsOf lists the backups of one file, oldest first.
+func backupsOf(dir, abs string) []string {
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), "_"+filepath.Base(abs)) {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+// restore puts back the newest backup. The text it replaces is kept in "undone",
+// so edits made after the tidy are never lost.
 func restore(abs string) (bool, error) {
 	dir := backupDir(abs)
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) == 0 {
+	entries := backupsOf(dir, abs)
+	if len(entries) == 0 {
 		return false, nil
 	}
-	last := filepath.Join(dir, entries[len(entries)-1].Name())
+	last := filepath.Join(dir, entries[len(entries)-1])
 	data, err := os.ReadFile(last)
 	if err != nil {
 		return false, err
+	}
+	if cur, err := os.ReadFile(abs); err == nil {
+		undone := filepath.Join(dir, "undone")
+		if os.MkdirAll(undone, 0o755) == nil {
+			os.WriteFile(filepath.Join(undone, fmt.Sprintf("%d_%s", time.Now().UnixNano(), filepath.Base(abs))), cur, 0o644)
+		}
 	}
 	if err := writeAtomic(abs, data); err != nil {
 		return false, err

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Options that must list variables that are also in USEVARIABLES.
+// Options whose variables must also be in USEVARIABLES.
 var includeOpts = map[string]bool{
 	"CATEGORICAL": true, "NOMINAL": true, "COUNT": true, "CENSORED": true, "WITHIN": true,
 	"BETWEEN": true, "LAGGED": true, "SURVIVAL": true, "TIMECENSORED": true, "DSURVIVAL": true,
@@ -63,19 +63,19 @@ func blankParens(s string) string {
 
 // vars holds what the input says about its variables.
 type vars struct {
-	ok       bool       // NAMES could be read
-	names    *nameIndex // NAMES
-	namesAt  int        // line of NAMES statement
-	created  []string   // new variables from DEFINE, in order
-	latent   map[string]bool
-	include  map[string]int // variable -> line of the option listing it
-	exclude  map[string]bool
-	usev     []string // USEVARIABLES as written (expanded), nil if absent
-	usevStmt *statement
-	usevAuto bool // USEVARIABLES carries the Ninety marker
-	manual   string // reason Ninety leaves USEVARIABLES alone
-	modelRef []ref  // variable references in model sections
-	hasModel bool
+	ok        bool       // NAMES could be read
+	names     *nameIndex // NAMES
+	namesAt   int        // line of NAMES statement
+	created   []string   // new variables from DEFINE, in order
+	latent    map[string]bool
+	include   map[string]int // variable -> line of the option listing it
+	exclude   map[string]bool
+	usev      []string // USEVARIABLES as written (expanded), nil if absent
+	usevStmt  *statement
+	manual    string // reason Ninety leaves USEVARIABLES alone
+	transform bool   // a DATA command creates variables NAMES doesn't list
+	modelRef  []ref  // variable references in model sections
+	hasModel  bool
 }
 
 type ref struct {
@@ -259,6 +259,7 @@ func (d *doc) readVars() *vars {
 	case d.has("DATA WIDETOLONG"), d.has("DATA LONGTOWIDE"), d.has("DATA TWOPART"),
 		d.has("DATA MISSING"), d.has("DATA SURVIVAL"), d.has("DATA COHORT"):
 		v.manual = "a DATA transformation creates new variables"
+		v.transform = true
 	case !v.hasModel:
 		v.manual = "there is no MODEL"
 	}

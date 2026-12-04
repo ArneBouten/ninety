@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ninety for Mplus</title>
+<meta name="description" content="Ninety tidies Mplus input files before they run: it wraps lines at 90 characters, writes USEVARIABLES from your model and finds typos. Free, open source, works offline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -79,30 +80,31 @@ code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
 .seg{display:inline-flex;background:var(--pale);border-radius:9px;padding:3px}
 .seg button{font:600 14px Inter,sans-serif;border:0;background:none;color:var(--soft);min-height:38px;padding:0 16px;border-radius:7px;cursor:pointer}
 .seg button[aria-selected=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
-.code{position:relative;overflow-x:auto;padding:30px 0 16px;font:13.5px/1.7 "JetBrains Mono",monospace}
+.code{position:relative;overflow-x:auto;padding:30px 0 16px;min-height:120px;font:13.5px/1.7 "JetBrains Mono",monospace}
 .code .in{position:relative;width:max-content;min-width:100%}
 .code .ruler{position:absolute;top:-24px;bottom:0;left:calc(5ch + 16px + 90ch + 1px);width:2px;background:var(--rule)}
 .code .ruler span{position:absolute;top:2px;right:8px;font:600 11px Inter,sans-serif;color:var(--warn);white-space:nowrap}
 .ln{display:block;white-space:pre;padding-right:24px}
-.ln i{display:inline-block;width:5ch;margin-right:16px;text-align:right;color:var(--soft);font-style:normal;opacity:.7;user-select:none}
+.ln i{display:inline-block;width:5ch;margin-right:16px;text-align:right;color:var(--soft);font-style:normal;user-select:none}
 .ln.new{background:var(--new)}
 .ln.bad i{color:var(--err);opacity:1;font-weight:600}
 .cut{color:var(--err);text-decoration:line-through;opacity:.75}
 .side{border-left:1px solid var(--line);padding:16px 18px;background:var(--pale)}
 @media(max-width:980px){.side{border-left:0;border-top:1px solid var(--line)}}
-.side h3{font-size:16px;margin:0 0 8px}
+.side h2{font-size:16px;margin:0 0 8px;letter-spacing:0}
 .side ul{list-style:none;margin:0 0 16px;padding:0;font-size:14.5px}
 .side li{padding:6px 0;border-top:1px solid var(--line)}
 .side li:first-child{border-top:0}
-.tag{display:inline-block;font:600 12px Inter,sans-serif;padding:1px 7px;border-radius:5px;margin-right:6px;background:var(--sheet);border:1px solid var(--line)}
+.tag{display:inline-block;font:600 12px Inter,sans-serif;padding:2px 8px;border-radius:5px;margin-right:6px;background:var(--sheet);border:1px solid var(--line)}
 .tag.error{color:var(--err)}.tag.warning{color:var(--warn)}
 .muted{color:var(--soft)}
 </style>
+<main>
 <section class="stage wrap" aria-label="Example">
   <div class="sheet" id="demo">
     <div style="min-width:0">
-      <div class="bar"><span class="fname">wave1.inp</span><div class="seg" role="tablist" aria-label="Version"><button role="tab" id="t-before" aria-selected="false">Before</button><button role="tab" id="t-after" aria-selected="true">After Ninety</button></div></div>
-      <div class="code" id="demo-code"></div>
+      <div class="bar"><span class="fname">wave1.inp</span><div class="seg" role="tablist" aria-label="Version"><button role="tab" id="t-before" aria-selected="false" aria-controls="demo-code" tabindex="-1">Before</button><button role="tab" id="t-after" aria-selected="true" aria-controls="demo-code">After Ninety</button></div></div>
+      <div class="code" id="demo-code" style="min-height:440px" role="tabpanel" tabindex="0" aria-labelledby="t-after"></div>
     </div>
     <aside class="side" id="demo-side"></aside>
   </div>
@@ -256,6 +258,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 2
     <div><h3>Private by design</h3><p>Ninety never connects to the internet, needs no account and tracks nothing. Before every change it keeps a copy of your file on your own computer, so Undo always works.</p></div>
   </div>
 </section>
+</main>
 <footer><div class="wrap"><span>Ninety for Mplus, made by Arne Bouten</span><span><a href="https://github.com/ArneBouten/ninety">Source code and releases on GitHub</a></span></div></footer>
 
 <script>
@@ -294,18 +297,21 @@ function sheet(text,mode,before,problems){
 function report(r){
   const ch=(r.changes||[]).map(c=>'<li>'+esc(c)+'</li>').join('')||'<li class="muted">Nothing to change.</li>';
   const pr=(r.problems||[]).map(p=>'<li><span class="tag '+esc(p.level)+'">'+(p.line?'Line '+p.line:esc(p.level))+'</span>'+esc(p.msg)+'</li>').join('')||'<li class="muted">No problems found.</li>';
-  return '<h3>Changed</h3><ul>'+ch+'</ul><h3>To check</h3><ul>'+pr+'</ul>';
+  return '<h2>Changed</h2><ul>'+ch+'</ul><h2>To check</h2><ul>'+pr+'</ul>';
 }
-function show(mode){
-  $('t-before').setAttribute('aria-selected',mode==='before');
-  $('t-after').setAttribute('aria-selected',mode==='after');
+function show(mode,focus){
+  const on=$(mode==='before'?'t-before':'t-after'),off=$(mode==='before'?'t-after':'t-before');
+  on.setAttribute('aria-selected','true');on.tabIndex=0;off.setAttribute('aria-selected','false');off.tabIndex=-1;
+  $('demo-code').setAttribute('aria-labelledby',on.id);
+  if(focus)on.focus();
   $('demo-code').innerHTML=mode==='before'?sheet(DEMO.before,'before'):sheet(DEMO.after,'after',DEMO.before,DEMO.problems);
   $('demo-side').innerHTML=mode==='before'
-    ?'<h3>Mplus reads</h3><ul><li>The title, path and NAMES list cut off at column 90.</li><li>No USEVARIABLES, so Mplus adds every variable in NAMES to the analysis, including school and the items this model leaves out.</li></ul>'
+    ?'<h2>Mplus reads</h2><ul><li>The title, path and NAMES list cut off at column 90.</li><li>No USEVARIABLES, so Mplus adds every variable in NAMES to the analysis, including school and the items this model leaves out.</li></ul>'
     :report(DEMO);
 }
 $('t-before').onclick=()=>show('before');
 $('t-after').onclick=()=>show('after');
+for(const t of ['t-before','t-after'])$(t).addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='Home'||e.key==='End'){e.preventDefault();const before=e.key==='Home'||(e.key!=='End'&&t==='t-after');show(before?'before':'after',true);}});
 show('after');
 
 $('checklist').innerHTML=CHECKS.map(c=>'<div class="check"><h3>'+esc(c[0])+'</h3><p>'+esc(c[1])+'</p><code>'+esc(c[2])+'</code></div>').join('');
@@ -342,7 +348,7 @@ $('try-go').onclick=async()=>{
     const r=tidy(src);
     last=r.text;
     const msgs=(r.changes||[]).map(c=>'<div>'+esc(c)+'</div>').join('')+(r.problems||[]).map(p=>'<div><span class="tag '+esc(p.level)+'">'+(p.line?'Line '+p.line:esc(p.level))+'</span>'+esc(p.msg)+'</div>').join('');
-    $('try-out').innerHTML='<div class="msg">'+(msgs||'Nothing to change, and no problems found.')+'</div><div class="code">'+sheet(r.text,'after',src,r.problems)+'</div>';
+    $('try-out').innerHTML='<div class="msg">'+(msgs||'Nothing to change, and no problems found.')+'</div><div class="code" tabindex="0" role="region" aria-label="Tidied input">'+sheet(r.text,'after',src,r.problems)+'</div>';
     $('try-copy').hidden=false;st.textContent='';
   }catch(e){st.textContent='The checker could not start in this browser. The program does the same on your computer.';}
 };

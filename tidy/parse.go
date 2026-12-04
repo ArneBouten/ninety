@@ -76,7 +76,6 @@ func (s statement) lineAt(off int) int {
 type section struct {
 	name   string // e.g. "VARIABLE", "MODEL", "MODEL INDIRECT", "MODEL FEMALE", "DATA IMPUTATION"
 	header int
-	end    int // exclusive line index
 	pieces []piece
 	stmts  []statement
 }
@@ -100,7 +99,6 @@ type lineInfo struct {
 	code       string // code part (comment removed)
 	commentAt  int    // index of '!' starting a comment, -1 if none
 	inBlock    bool   // line starts inside a !* *! block comment
-	blockOnly  bool   // whole line is inside a block comment
 	quoteStart bool   // line starts inside an open quoted string
 }
 
@@ -110,6 +108,11 @@ type doc struct {
 	sections []*section
 }
 
+var openPathRe = regexp.MustCompile(`(?i)(?:=|\bIS\b)\s*"[^"]*[\\/][^"]*$`)
+
+// openPath reports whether a line ends inside a quoted file path, which goes on below.
+func openPath(ln string) bool { return openPathRe.MatchString(ln) }
+
 // scanLines splits each line into code and comment, following quotes and block comments.
 func scanLines(lines []string) []lineInfo {
 	info := make([]lineInfo, len(lines))
@@ -117,7 +120,6 @@ func scanLines(lines []string) []lineInfo {
 	for i, ln := range lines {
 		li := lineInfo{commentAt: -1, inBlock: inBlock, quoteStart: inQuote}
 		var code strings.Builder
-		onlyBlock := true
 		for j := 0; j < len(ln); j++ {
 			c := ln[j]
 			if inBlock {
@@ -142,11 +144,14 @@ func scanLines(lines []string) []lineInfo {
 				li.commentAt = j
 				break
 			}
-			onlyBlock = false
 			code.WriteByte(c)
 		}
 		li.code = code.String()
-		li.blockOnly = li.inBlock && onlyBlock
+		// Only a file path may run on to the next line inside quotes. Any other
+		// unclosed quote (a 12" ruler in a title) ends with its line.
+		if inQuote && !openPath(ln) {
+			inQuote = false
+		}
 		info[i] = li
 	}
 	return info
@@ -201,9 +206,6 @@ func parse(lines []string) *doc {
 		col := 0
 		if !d.info[i].quoteStart {
 			if name, after := headerOf(code); name != "" {
-				if cur != nil {
-					cur.end = i
-				}
 				cur = &section{name: name, header: i}
 				d.sections = append(d.sections, cur)
 				code = code[after:]
@@ -213,9 +215,6 @@ func parse(lines []string) *doc {
 		if cur != nil {
 			cur.pieces = append(cur.pieces, piece{line: i, col: col, text: code})
 		}
-	}
-	if cur != nil {
-		cur.end = len(lines)
 	}
 	for _, s := range d.sections {
 		if s.name == "TITLE" {
@@ -312,7 +311,7 @@ func option(stmt string, known []string) (string, string) {
 
 var (
 	parenRe   = regexp.MustCompile(`\([^()]*\)`)
-	rangeRe   = regexp.MustCompile(`([A-Za-z][A-Za-z0-9_]*)\s*-\s*([A-Za-z][A-Za-z0-9_]*)`)
+	rangeRe   = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*)\s*-\s*([A-Za-z][A-Za-z0-9_]*)`)
 	identRe   = regexp.MustCompile(`[A-Za-z][A-Za-z0-9_]*`)
 	numTailRe = regexp.MustCompile(`^(.*?)(\d+)$`)
 )
@@ -371,7 +370,7 @@ func listTokens(s string) []token {
 			break
 		}
 		start := i + loc[0]
-		if r := rangeRe.FindStringSubmatchIndex(s[start:]); r != nil && r[0] == 0 {
+		if r := rangeRe.FindStringSubmatchIndex(s[start:]); r != nil {
 			out = append(out, token{name: s[start+r[2]:start+r[3]] + "-" + s[start+r[4]:start+r[5]], off: start})
 			i = start + r[1]
 			continue

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 )
 
 func lines(s string) []string { return strings.Split(strings.TrimRight(s, "\r\n"), "\n") }
@@ -150,4 +152,118 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return s
+}
+
+// Regression tests from the full checkup (December 2026).
+
+func TestFormulaWithSlashIsNotAPath(t *testing.T) {
+	long := strings.Repeat("a1 + ", 14)
+	for _, sec := range []string{"DEFINE", "MODEL CONSTRAINT"} {
+		in := "VARIABLE: NAMES = a1 t1;\nMODEL: a1 ON t1 (p1);\n" + sec + ":\n  ratio = (" + long + "a1)/(" + long + "t1);\n"
+		r := Tidy(in, Options{})
+		if strings.Contains(r.Text, `"`) {
+			t.Fatalf("%s formula quoted like a path:\n%s", sec, r.Text)
+		}
+		checkFits(t, r.Text)
+	}
+}
+
+func TestManyNamesIsFast(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("VARIABLE: NAMES =")
+	for i := 0; i < 3000; i++ {
+		b.WriteString(" v" + itoa(i+1))
+	}
+	b.WriteString(";\nMODEL: f BY v1-v3000;\n")
+	start := testingNow()
+	Tidy(b.String(), Options{})
+	if d := testingSince(start); d > 2e9 {
+		t.Fatalf("3,000 names took %v", d)
+	}
+}
+
+func TestUseVariablesSharingALineIsLeftAlone(t *testing.T) {
+	in := "VARIABLE:\n  " + Marker + "\n  NAMES = y1 y2 y3 x; USEVARIABLES = y1\n    x;\nMODEL: y1 ON x y2;\n"
+	r := Tidy(in, Options{})
+	if !strings.Contains(r.Text, "NAMES = y1 y2 y3 x;") {
+		t.Fatalf("NAMES lost:\n%s", r.Text)
+	}
+}
+
+func TestStrayQuoteInTitle(t *testing.T) {
+	in := "TITLE: a 12\" ruler\nVARIABLE: NAMES = a1-a5 b;\nMODEL: f BY a1-a3;\n"
+	r := Tidy(in, Options{})
+	if !strings.Contains(r.Text, "USEVARIABLES = a1-a3;") {
+		t.Fatalf("quote in the title stopped the rest of the file being read:\n%s", r.Text)
+	}
+}
+
+func TestBlockCommentStaysClosedWhenWrapped(t *testing.T) {
+	long := strings.Repeat("word ", 30)
+	in := "!* " + long + "\n" + long + "*!\nVARIABLE: NAMES = y x;\nMODEL: y ON x;\n"
+	r := Tidy(in, Options{})
+	checkFits(t, r.Text)
+	if meaning(in) != meaning(r.Text) {
+		t.Fatalf("block comment broken:\n%s", r.Text)
+	}
+}
+
+func TestPathWithAccentsIsNotCutInsideACharacter(t *testing.T) {
+	p := `C:\Users\someone\Documents\` + strings.Repeat("Résultats_", 9) + `\data.dat`
+	r := Tidy("DATA: FILE = \""+p+"\";\nVARIABLE: NAMES = y x;\nMODEL: y ON x;\n", Options{})
+	for _, l := range lines(r.Text) {
+		if !utf8Valid(l) {
+			t.Fatalf("line cut inside a character: %q", l)
+		}
+	}
+}
+
+func TestNetworkDataFileIsNotOpened(t *testing.T) {
+	opened := false
+	opt := Options{Dir: ".", ReadHead: func(string) ([]byte, error) { opened = true; return nil, nil }}
+	for _, f := range []string{`\\server\share\d.dat`, `//server/share/d.dat`, `CON`, `/dev/stdin`} {
+		Tidy("DATA: FILE = "+f+";\nVARIABLE: NAMES = y x;\nMODEL: y ON x;\n", opt)
+		if opened {
+			t.Fatalf("opened %s", f)
+		}
+	}
+}
+
+func TestCarriageReturnOnlyFile(t *testing.T) {
+	in := "TITLE: " + strings.Repeat("word ", 25) + "\rVARIABLE: NAMES = y x;\rMODEL: y ON x;\r"
+	r := Tidy(in, Options{})
+	if strings.Contains(r.Text, "\n") || !strings.HasSuffix(r.Text, "\r") {
+		t.Fatalf("line endings changed: %q", r.Text)
+	}
+}
+
+func testingNow() time.Time                  { return time.Now() }
+func testingSince(t time.Time) time.Duration { return time.Since(t) }
+func utf8Valid(s string) bool                { return utf8.ValidString(s) }
+
+func TestByteOrderMarkRemoved(t *testing.T) {
+	r := Tidy("\ufeffTITLE: t\nVARIABLE: NAMES = y x;\nMODEL: y ON x;\n", Options{})
+	if strings.HasPrefix(r.Text, "\ufeff") || !r.Changed {
+		t.Fatalf("BOM kept: %q", r.Text)
+	}
+}
+
+func TestHeaderRowInData(t *testing.T) {
+	opt := Options{Dir: ".", ReadHead: func(string) ([]byte, error) { return []byte("y1 y2\n1 2\n"), nil }}
+	r := Tidy("DATA: FILE = d.dat;\nVARIABLE: NAMES = y1 y2;\nMODEL: y1 ON y2;\n", opt)
+	if !strings.Contains(fmtProblems(r), "header row") {
+		t.Fatalf("header row missed: %s", fmtProblems(r))
+	}
+	opt.ReadHead = func(string) ([]byte, error) { return []byte("1.5 -2e-3\n"), nil }
+	if r := Tidy("DATA: FILE = d.dat;\nVARIABLE: NAMES = y1 y2;\nMODEL: y1 ON y2;\n", opt); len(r.Problems) != 0 {
+		t.Fatalf("numbers flagged: %s", fmtProblems(r))
+	}
+}
+
+func TestNoDataCountAfterMissingSemicolon(t *testing.T) {
+	opt := Options{Dir: ".", ReadHead: func(string) ([]byte, error) { return []byte("1 2 3\n"), nil }}
+	r := Tidy("DATA: FILE = d.dat;\nVARIABLE: NAMES = y1 y2 y3\n  MISSING = ALL (-99);\nMODEL: y1 ON y2;\n", opt)
+	if got := fmtProblems(r); strings.Contains(got, "NAMES lists") || !strings.Contains(got, "Missing semicolon") {
+		t.Fatalf("got %s", got)
+	}
 }
