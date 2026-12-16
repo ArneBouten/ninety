@@ -286,3 +286,33 @@ func TestHugeVariance(t *testing.T) {
 		}
 	}
 }
+
+func TestBetweenVaries(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "d.csv"), []byte("school,size,y,x\n1,300,2,1\n1,300,3,2\n2,150,1,1\n2,160,4,3\n3,90,2,2\n"), 0o644)
+	r := prepare(t, dir, "m.inp", "DATA: FILE = d.csv;\nVARIABLE: CLUSTER = school; BETWEEN = size;\nANALYSIS: TYPE = TWOLEVEL;\nMODEL: %WITHIN% y ON x; %BETWEEN% y ON size;\n")
+	if r.Errors() == 0 || !strings.Contains(r.Problems[0].Msg, "size is on the BETWEEN list but differs within school 2 (150 and 160") {
+		t.Fatalf("%+v", r.Problems)
+	}
+}
+
+func TestOldExcel(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "d.xls"), []byte("\xd0\xcf\x11\xe0"), 0o644)
+	r := prepare(t, dir, "m.inp", "DATA: FILE = d.xls;\nMODEL: y ON x;\n")
+	if r.Errors() == 0 || !strings.Contains(r.Problems[0].Msg, "Save d.xls as .xlsx or .csv") {
+		t.Fatalf("%+v", r.Problems)
+	}
+}
+
+func TestMixtureNeedsUsev(t *testing.T) {
+	dir := setup(t, "plain.sav")
+	r := prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nVARIABLE: CLASSES = c(2);\nANALYSIS: TYPE = MIXTURE;\nMODEL: %OVERALL%\n")
+	if r.Errors() == 0 || !strings.Contains(r.Problems[0].Msg, "Add USEVARIABLES: TYPE = MIXTURE") {
+		t.Fatalf("%+v", r.Problems)
+	}
+	r = prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nVARIABLE: USEVARIABLES = autf1 big; CLASSES = c(2);\nANALYSIS: TYPE = MIXTURE;\nMODEL: %OVERALL%\n")
+	if r.Errors() > 0 {
+		t.Fatalf("%+v", r.Problems)
+	}
+}

@@ -178,6 +178,11 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 				fmt.Sprintf("The data file %s isn't in %s.", filepath.Base(dp), filepath.Dir(dp))})
 			return src, nil
 		}
+		if why := unreadable(dp); why != "" {
+			di.Error = why
+			res.Problems = append(res.Problems, Problem{"error", info.DataFileSpan.StartLine + 1, why})
+			return src, nil
+		}
 		if data.Convertible(dp) {
 			text = convertAndFill(res, di, nd, outDir, dir, text, info, o)
 			if o.dataOnly || res.Errors() > 0 {
@@ -289,7 +294,13 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 	}
 
 	// Which variables does the model use? Ask only about those.
-	used := tidy.Inspect(text).Used
+	after := tidy.Inspect(text)
+	used := after.Used
+	if !info.HasNames && !after.HasUsev && after.Manual != "" {
+		res.Problems = append(res.Problems, Problem{"error", 0, fmt.Sprintf(
+			"Add USEVARIABLES: %s, so Ninety can't tell from MODEL which of the %d variables in %s to analyze. Without it Mplus would use all of them.",
+			after.Manual, len(cols), di.Name)})
+	}
 	usedSet := map[string]bool{}
 	for _, u := range used {
 		usedSet[strings.ToUpper(u)] = true
@@ -324,6 +335,17 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 			res.Problems = append(res.Problems, Problem{"error", 0, fmt.Sprintf(
 				"%s has a variance of %s, above the 1,000,000 Mplus accepts. Rescale it in DEFINE, for example %s = %s/%s;",
 				n, bigNum(v), n, n, scaleFor(v))})
+		}
+	}
+	// BETWEEN variables must be the same for everyone in a cluster.
+	if cl := listed(text, cols, `CLUSTER`); len(cl) > 0 {
+		if bw := listed(text, cols, `BETWEEN`); len(bw) > 0 {
+			if ds == nil {
+				ds, _ = readWithAnswers(di.Path, answers)
+			}
+			if ds != nil {
+				res.Problems = append(res.Problems, betweenCheck(ds, cl, bw, di.Name)...)
+			}
 		}
 	}
 	// A used column that holds text can't go to Mplus.
@@ -390,6 +412,22 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 		}
 	}
 	return text
+}
+
+// unreadable explains formats that neither Ninety nor Mplus reads.
+func unreadable(p string) string {
+	n := filepath.Base(p)
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".xls", ".xlsb", ".ods":
+		return fmt.Sprintf("Ninety reads Excel files saved as .xlsx. Save %s as .xlsx or .csv.", n)
+	case ".dta":
+		return fmt.Sprintf("Ninety doesn't read Stata files yet. Save %s as .csv (export delimited) or .sav.", n)
+	case ".rds", ".rdata", ".rda":
+		return fmt.Sprintf("Ninety doesn't read R files. Save the data frame with write.csv() or haven::write_sav() and use that file.")
+	case ".por", ".sas7bdat":
+		return fmt.Sprintf("Ninety doesn't read %s files. Save %s as .sav or .csv.", strings.ToLower(filepath.Ext(p)), n)
+	}
+	return ""
 }
 
 func textMsg(v Var, file string) string {
@@ -513,6 +551,39 @@ func mentions(text, name string) bool {
 		}
 	}
 	return false
+}
+
+// betweenCheck finds BETWEEN variables that vary within a cluster.
+func betweenCheck(ds *data.Dataset, clusters, between map[string]bool, file string) []Problem {
+	var out []Problem
+	for c := range clusters {
+		ci := ds.Index(c)
+		if ci < 0 || ds.Column(ci) == nil {
+			continue
+		}
+		cv := ds.Column(ci)
+		for b := range between {
+			bi := ds.Index(b)
+			if bi < 0 || ds.Column(bi) == nil || strings.EqualFold(b, c) {
+				continue
+			}
+			bv := ds.Column(bi)
+			seen := map[float64]float64{}
+			for r := range cv {
+				if math.IsNaN(cv[r]) || math.IsNaN(bv[r]) {
+					continue
+				}
+				if v, ok := seen[cv[r]]; ok && v != bv[r] {
+					out = append(out, Problem{"error", 0, fmt.Sprintf(
+						"%s is on the BETWEEN list but differs within %s %s (%s and %s in %s). A BETWEEN variable has one value per cluster.",
+						ds.Vars[bi].Mplus, ds.Vars[ci].Mplus, codeKey(cv[r]), codeKey(v), codeKey(bv[r]), file)})
+					break
+				}
+				seen[cv[r]] = bv[r]
+			}
+		}
+	}
+	return out
 }
 
 // listed returns the variables named in the given VARIABLE options, ranges expanded

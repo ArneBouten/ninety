@@ -132,7 +132,7 @@ func check(name, mc, ex, mplus, dir string) result {
 	}
 	short := reNames.ReplaceAllString(exText, "")
 	short = reMiss.ReplaceAllString(short, "")
-	if tidy.Inspect(exText).Manual == "" {
+	if tidy.Inspect(reUsev.ReplaceAllString(exText, "")).Manual == "" {
 		short = reUsev.ReplaceAllString(short, "")
 	}
 	short = strings.Replace(short, m[0], "FILE = data.csv;", 1)
