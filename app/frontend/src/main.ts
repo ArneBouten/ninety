@@ -149,7 +149,8 @@ const ruler = ViewPlugin.fromClass(class {
     const v = this.view
     const left = v.contentDOM.offsetLeft + 90 * v.defaultCharacterWidth + (parseFloat(getComputedStyle(v.contentDOM.querySelector('.cm-line') ?? v.contentDOM).paddingLeft) || 6)
     this.el.style.left = left + 'px'
-    this.el.style.height = Math.max(v.contentDOM.offsetHeight, v.scrollDOM.clientHeight) + 'px'
+    this.el.style.height = '0'
+    this.el.style.height = v.scrollDOM.scrollHeight + 'px'
   }
   update() { requestAnimationFrame(() => this.place()) }
   destroy() { this.ro.disconnect(); this.el.remove() }

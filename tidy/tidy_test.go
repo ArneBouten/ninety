@@ -267,3 +267,20 @@ func TestNoDataCountAfterMissingSemicolon(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestMisplacedModel(t *testing.T) {
+	src := "DATA: FILE = d.dat;\nVARIABLE: NAMES = y1-y4 x;\nMODEL: f BY y1-y4;\nOUTPUT: STDYX;\n  f ON x;\n"
+	r := Tidy(src, Options{})
+	found := false
+	for _, p := range r.Problems {
+		if strings.Contains(p.Msg, "under OUTPUT") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no problem for the model line under OUTPUT: %+v", r.Problems)
+	}
+	if r := Tidy("DATA: FILE = d.dat;\nVARIABLE: NAMES = y1-y4 x;\nANALYSIS: ESTIMATOR = MLR;\nMODEL: f BY y1-y4;\nOUTPUT: STDYX MODINDICES(3.84);\n", Options{}); r.Errors() != 0 {
+		t.Errorf("false alarm: %+v", r.Problems)
+	}
+}

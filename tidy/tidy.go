@@ -288,6 +288,7 @@ func (r *Result) check(lines []string, opt Options) {
 			r.add(Error, i+1, "Line is %d characters; Mplus reads only the first %d.", len(ln), MaxLine)
 		}
 	}
+	r.checkMisplacedModel(d)
 	before := len(r.Problems)
 	r.checkSemicolons(d)
 	// A missing semicolon makes NAMES swallow the next option, so its count is wrong.
@@ -595,4 +596,23 @@ func distance(a, b string) int {
 		prev, cur = cur, prev
 	}
 	return prev[len(b)]
+}
+
+var modelVerb = regexp.MustCompile(`(?i)^\s*[A-Za-z_][\w#.\-]*(\s+[A-Za-z_][\w#.\-]*)*\s+(BY|ON|WITH)\s+\S`)
+
+// checkMisplacedModel finds model statements written under a later command, which
+// happens when a line is added at the end of the input.
+func (r *Result) checkMisplacedModel(d *doc) {
+	for _, sec := range d.sections {
+		switch sec.name {
+		case "OUTPUT", "SAVEDATA", "PLOT", "ANALYSIS":
+		default:
+			continue
+		}
+		for _, st := range sec.stmts {
+			if modelVerb.MatchString(st.text()) {
+				r.add(Error, st.firstLine()+1, "This line is a MODEL statement, but it is under %s. Move it up into MODEL.", sec.name)
+			}
+		}
+	}
 }
