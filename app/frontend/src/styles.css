@@ -14,7 +14,7 @@
   --line-2: light-dark(#eceff4, #1f2531);
   --ink: light-dark(#1b2130, #e5e8ef);
   --soft: light-dark(#566175, #a4adbf);
-  --faint: light-dark(#848ea2, #7a8498);
+  --faint: light-dark(#667084, #8690a4);
   --accent: light-dark(#3a6cc0, #86a9ea);
   --accent-strong: light-dark(#3a6cc0, #3e6fc2);
   --accent-ink: light-dark(#2d5fae, #a3bff0);
@@ -36,7 +36,7 @@
   --syn-cmd: light-dark(#5a3ea6, #b8a5f4);
   --syn-kw: light-dark(#0a7a70, #5ccdbd);
   --syn-opt: light-dark(#1b2130, #e5e8ef);
-  --syn-com: light-dark(#8a93a6, #7c8599);
+  --syn-com: light-dark(#6a7389, #8a93a7);
   --syn-num: light-dark(#7a4f00, #e8c27a);
   --syn-op: light-dark(#a0400f, #f29a6b);
   --syn-title: light-dark(#3d4658, #c3cad8);
@@ -297,3 +297,5 @@ dialog ul { margin: 0 0 14px; padding-left: 18px; color: var(--soft) }
 .keys td { padding: 4px 18px 4px 0; vertical-align: top }
 .keys td:first-child { color: var(--soft) }
 kbd { font: 11.5px var(--mono); padding: 1px 5px; border: 1px solid var(--frame); border-bottom-width: 2px; border-radius: 4px; background: var(--panel) }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }

@@ -64,6 +64,7 @@ function shell() {
   $('#app').innerHTML = `
   <div class="app">
     <header class="bar">
+      <h1 class="sr">Ninety</h1>
       <img class="mark" src="${logo}" alt="Ninety">
       <button class="tile new" data-act="new" title="New (Ctrl+N)">${icon('file-plus', 'duotone')}</button>
       <button class="tile open" data-act="open" title="Open (Ctrl+O)">${icon('folder-open', 'duotone')}</button>
@@ -125,7 +126,7 @@ function shell() {
 function tooltips() {
   const tip = document.createElement('div')
   tip.className = 'tip'
-  tip.setAttribute('role', 'tooltip')
+  tip.setAttribute('aria-hidden', 'true')
   document.body.appendChild(tip)
   let timer = 0
   let on: HTMLElement | null = null
@@ -206,6 +207,7 @@ function editorExtensions(): Extension[] {
     placeholder('TITLE: My model\nDATA: FILE = mydata.sav;\nMODEL: f BY y1-y4;'),
     keymap.of([...completionKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab, { key: 'Mod-/', run: toggleComment }]),
     fontC.of(fontTheme(S.fontSize)),
+    EditorView.contentAttributes.of({ 'aria-label': 'Mplus input' }),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) onEdit(u)
       if (u.selectionSet || u.docChanged) status()
@@ -250,6 +252,8 @@ class InfoWidget extends WidgetType {
     const el = document.createElement('i')
     el.className = 'ti cm-ti'
     el.dataset.tip = this.tip
+    el.setAttribute('role', 'img')
+    el.setAttribute('aria-label', this.tip)
     el.innerHTML = icon('info', 'regular', 'i s')
     return el
   }
@@ -739,7 +743,7 @@ function renderOutline() {
     return
   }
   el.innerHTML = `<div class="ohead"><span>Sections</span><button class="fold" data-act="toggle-outline" title="Hide the sections">${icon('caret-left')}</button></div>
-    <div class="olist">${S.items.filter((s) => !s.tone).map((s) => `<div class="oi l${s.level}" data-line="${s.line}"><span>${esc(s.label)}</span>${s.tip ? `<i class="ti" data-tip="${esc(s.tip)}">${icon('info', 'regular', 'i s')}</i>` : ''}</div>`).join('')}</div>`
+    <div class="olist">${S.items.filter((s) => !s.tone).map((s) => `<div class="oi l${s.level}" data-line="${s.line}"><span>${esc(s.label)}</span>${s.tip ? `<i class="ti" role="img" aria-label="${esc(s.tip)}" data-tip="${esc(s.tip)}">${icon('info', 'regular', 'i s')}</i>` : ''}</div>`).join('')}</div>`
   el.querySelectorAll<HTMLElement>('.oi').forEach((o) => (o.onclick = () => jumpTo(+o.dataset.line!)))
   markOutline()
 }
