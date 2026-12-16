@@ -204,8 +204,9 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 			if o.dataOnly {
 				return text, nil
 			}
-			if res.Errors() > 0 {
-				// Show the syntax mistakes too, so one run reports everything to fix.
+			if res.Errors() > 0 && !tidy.Inspect(text).HasNames {
+				// Without NAMES the full check can't run; show the syntax mistakes, so
+				// one run still reports everything to fix.
 				syntaxProblems(res, src)
 				return text, nil
 			}

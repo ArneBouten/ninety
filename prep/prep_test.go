@@ -374,3 +374,17 @@ func TestCheckWritesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownNameWithTextColumn(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "d.csv"), []byte("y1,y2,y3,grp\n1,2,3,a\n2,3,4,b\n3,4,6,a\n"), 0o644)
+	ps, _ := Check(filepath.Join(dir, "m.inp"), "DATA: FILE = d.csv;\nMODEL: f BY y1-y3;\n  f ON grp agee;\n")
+	var text, unknown bool
+	for _, p := range ps {
+		text = text || strings.Contains(p.Msg, "holds text")
+		unknown = unknown || strings.Contains(p.Msg, "agee") && p.Line == 3
+	}
+	if !text || !unknown {
+		t.Errorf("want the text column and the unknown name: %+v", ps)
+	}
+}
