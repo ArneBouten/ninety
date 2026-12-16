@@ -515,10 +515,11 @@ function renderLayout() {
   const hasDoc = !!cur()
   files.style.display = L.files ? '' : 'none'
   files.style.width = L.filesW + 'px'
-  vars.style.display = L.vars && hasDoc ? '' : 'none'
+  const withVars = L.vars && hasDoc && !cur()?.outOnly
+  vars.style.display = withVars ? '' : 'none'
   vars.style.width = L.varsW + 'px'
   ;($('[data-split=files]')).style.display = L.files ? '' : 'none'
-  ;($('[data-split=vars]')).style.display = L.vars && hasDoc ? '' : 'none'
+  ;($('[data-split=vars]')).style.display = withVars ? '' : 'none'
   const d = cur()
   const max = !!d?.out && (S.outMax || !!d?.outOnly)
   const showOut = (L.output || max) && hasDoc && !!d?.out
@@ -534,7 +535,7 @@ function renderLayout() {
   if (!hasDoc) renderStart()
   $('#r-files').setAttribute('aria-pressed', String(L.files))
   $('#r-vars').setAttribute('aria-pressed', String(L.vars))
-  ;($('#r-vars') as HTMLButtonElement).disabled = !hasDoc
+  ;($('#r-vars') as HTMLButtonElement).disabled = !hasDoc || !!cur()?.outOnly
 }
 
 function renderTabs() {
