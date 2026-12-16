@@ -307,7 +307,7 @@ func TestOldExcel(t *testing.T) {
 
 func TestMixtureNeedsUsev(t *testing.T) {
 	dir := setup(t, "plain.sav")
-	r := prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nVARIABLE: CLASSES = c(2);\nANALYSIS: TYPE = MIXTURE;\nMODEL: %OVERALL%\n")
+	r := prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nVARIABLE: CLASSES = c(2);\nANALYSIS: TYPE = MIXTURE;\nMODEL: %OVERALL%\n  [autf1];\n")
 	if r.Errors() == 0 || !strings.Contains(r.Problems[0].Msg, "Add USEVARIABLES: TYPE = MIXTURE") {
 		t.Fatalf("%+v", r.Problems)
 	}

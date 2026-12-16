@@ -296,7 +296,7 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 	// Which variables does the model use? Ask only about those.
 	after := tidy.Inspect(text)
 	used := after.Used
-	if !info.HasNames && !after.HasUsev && after.Manual != "" {
+	if !info.HasNames && !after.HasUsev && after.Manual != "" && after.Manual != "there is no MODEL" {
 		res.Problems = append(res.Problems, Problem{"error", 0, fmt.Sprintf(
 			"Add USEVARIABLES: %s, so Ninety can't tell from MODEL which of the %d variables in %s to analyze. Without it Mplus would use all of them.",
 			after.Manual, len(cols), di.Name)})
