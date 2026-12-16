@@ -3,3 +3,7 @@ site/out/
 site/build_index.html
 local-tests/
 .ux/audits/
+app/frontend/node_modules/
+app/frontend/dist/*
+!app/frontend/dist/.gitkeep
+app/build/
