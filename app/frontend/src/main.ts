@@ -8,7 +8,7 @@ import { bracketMatching, indentUnit } from '@codemirror/language'
 import { api, connect, type Init, type DataInfo, type Entry, type Question, type Problem, type Layout } from './api'
 import { mplus, mplusOut, completions, sections, type VarInfo, type Section } from './mplus'
 import { icon } from './icons'
-import logo from '../../../assets/icon-64.png'
+import logo from './logo.png'
 
 // ---------- state ----------
 

@@ -247,13 +247,13 @@ type RunStart struct {
 
 // RunDone arrives as the event "run:done".
 type RunDone struct {
-	Path    string `json:"path"`
-	OutPath string `json:"outPath"`
-	Out     string `json:"out"`
+	Path    string  `json:"path"`
+	OutPath string  `json:"outPath"`
+	Out     string  `json:"out"`
 	Seconds float64 `json:"seconds"`
-	Stopped bool   `json:"stopped"`
-	Error   string `json:"error,omitempty"`
-	Plots   bool   `json:"plots"`
+	Stopped bool    `json:"stopped"`
+	Error   string  `json:"error,omitempty"`
+	Plots   bool    `json:"plots"`
 }
 
 // Run prepares the input and starts Mplus. With force, problems at warning level don't stop it.
@@ -372,7 +372,9 @@ func (s *Service) ChooseMplus() (Init, error) {
 	return s.Init(), nil
 }
 
-func (s *Service) OpenPlots(outPath, mplusExe string) error { return openInMplusEditor(mplusExe, outPath) }
+func (s *Service) OpenPlots(outPath, mplusExe string) error {
+	return openInMplusEditor(mplusExe, outPath)
+}
 func (s *Service) OpenDiagram(outPath, mplusExe string) error {
 	return openDiagrammer(mplusExe, outPath)
 }

@@ -29,11 +29,11 @@ func main() {
 
 	var win *application.WebviewWindow
 	app := application.New(application.Options{
-		Name:        "Ninety",
-		Description: "Editor for Mplus inputs",
-		Services:    []application.Service{application.NewService(svc)},
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
-		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Name:             "Ninety",
+		Description:      "Editor for Mplus inputs",
+		Services:         []application.Service{application.NewService(svc)},
+		Assets:           application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Mac:              application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		FileAssociations: []string{".inp"},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.arnebouten.ninety",
