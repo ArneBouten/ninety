@@ -229,7 +229,12 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 	}
 
 	// Tidy: USEVARIABLES, 90 characters, checks.
-	tr := tidy.Tidy(text, tidy.Options{Dir: runDir, ReadHead: readHead})
+	opt := tidy.Options{Dir: runDir, ReadHead: readHead}
+	if o.check && res.Data != nil && res.Data.Converted {
+		// The check writes no data, so there is no converted file to look at yet.
+		opt.ReadHead = nil
+	}
+	tr := tidy.Tidy(text, opt)
 	text = marker.ReplaceAllString(tr.Text, "")
 	for _, p := range tr.Problems {
 		line := 0

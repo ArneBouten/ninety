@@ -368,4 +368,9 @@ func TestCheckWritesNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, Dir, "d.dat")); err == nil {
 		t.Error("Check wrote the data")
 	}
+	for _, p := range ps {
+		if strings.Contains(p.Msg, "Can't find the data file") {
+			t.Errorf("complains about the data it didn't write: %s", p.Msg)
+		}
+	}
 }
