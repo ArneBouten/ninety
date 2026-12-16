@@ -1,12 +1,13 @@
 import './styles.css'
 import { EditorState, Compartment, StateEffect, StateField, type Extension } from '@codemirror/state'
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, placeholder, ViewPlugin, Decoration, type DecorationSet } from '@codemirror/view'
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, placeholder, ViewPlugin, Decoration, WidgetType, type DecorationSet } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment, undo, redo } from '@codemirror/commands'
 import { autocompletion, completionKeymap, closeBrackets } from '@codemirror/autocomplete'
 import { search, searchKeymap, openSearchPanel, gotoLine } from '@codemirror/search'
 import { bracketMatching, indentUnit } from '@codemirror/language'
 import { api, connect, type Init, type DataInfo, type Entry, type Question, type Problem, type Layout } from './api'
-import { mplus, mplusOut, completions, sections, type VarInfo, type Section } from './mplus'
+import { mplus, mplusOut, completions, type VarInfo } from './mplus'
+import { outline, firstStop, type Item } from './outline'
 import { icon } from './icons'
 import logo from './logo.png'
 
@@ -24,7 +25,8 @@ type Doc = {
   plots: boolean
   data: DataInfo | null
   dataKey: string
-  section: string
+  section: number // line of the output heading in view
+  outOnly: boolean // an output opened without its input
 }
 
 const S = {
@@ -41,8 +43,10 @@ const S = {
   fontSize: 13,
   folder: [] as Entry[],
   folderDir: '',
+  items: [] as Item[],
   bar: null as null | { kind: 'question'; q: Question } | { kind: 'problems'; problems: Problem[] } | { kind: 'lavaan'; from: number; to: number } | { kind: 'error'; msg: string },
   varFilter: '',
+  outMax: false, // output fills the window
 }
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T
@@ -93,7 +97,10 @@ function shell() {
         <div class="gutter-h" data-split="output"></div>
         <section class="pane outp" id="outp">
           <div class="head" id="outhead"></div>
-          <div id="output" class="out" style="flex:1;overflow:hidden"></div>
+          <div class="obody">
+            <nav class="outline" id="outline" aria-label="Output sections"></nav>
+            <div id="output" class="out"></div>
+          </div>
         </section>
       </div>
       <div class="gutter-v" data-split="vars"></div>
@@ -111,6 +118,37 @@ function shell() {
     if (b && !(b as HTMLButtonElement).disabled) act(b.dataset.act!, b)
   })
   splitters()
+  tooltips()
+}
+
+// Hover explanations: anything with data-tip shows it in a small card, quickly.
+function tooltips() {
+  const tip = document.createElement('div')
+  tip.className = 'tip'
+  tip.setAttribute('role', 'tooltip')
+  document.body.appendChild(tip)
+  let timer = 0
+  let on: HTMLElement | null = null
+  const hide = () => { clearTimeout(timer); on = null; tip.classList.remove('show') }
+  document.addEventListener('mouseover', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]')
+    if (t === on) return
+    hide()
+    if (!t) return
+    on = t
+    timer = window.setTimeout(() => {
+      tip.textContent = t.dataset.tip!
+      const r = t.getBoundingClientRect()
+      tip.classList.add('show')
+      const w = tip.offsetWidth, h = tip.offsetHeight
+      const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))
+      const top = r.bottom + 6 + h > innerHeight - 8 ? r.top - h - 6 : r.bottom + 6
+      tip.style.left = left + 'px'
+      tip.style.top = top + 'px'
+    }, 180)
+  })
+  document.addEventListener('scroll', hide, true)
+  document.addEventListener('mousedown', hide)
 }
 
 // ---------- editors ----------
@@ -198,8 +236,29 @@ function makeEditors() {
   })
 }
 
+// A small (i) after each heading in the output that has an explanation.
+class InfoWidget extends WidgetType {
+  constructor(readonly tip: string) { super() }
+  eq(o: InfoWidget) { return o.tip === this.tip }
+  toDOM() {
+    const el = document.createElement('i')
+    el.className = 'ti cm-ti'
+    el.dataset.tip = this.tip
+    el.innerHTML = icon('info', 'regular', 'i s')
+    return el
+  }
+  ignoreEvent() { return true }
+}
+
+function infoMarks(text: string): Extension {
+  const doc = EditorState.create({ doc: text }).doc
+  const marks = outline(text).filter((s) => s.tip && s.line <= doc.lines)
+    .map((s) => Decoration.widget({ widget: new InfoWidget(s.tip), side: 1 }).range(doc.line(s.line).to))
+  return EditorView.decorations.of(Decoration.set(marks, true))
+}
+
 function outputExtensions(text: string): Extension[] {
-  return [
+  return [infoMarks(text), 
     look, EditorState.readOnly.of(true), EditorView.editable.of(false), drawSelection(), mplusOut, search({ top: true }),
     keymap.of([...searchKeymap, ...defaultKeymap]), fontC.of(fontTheme(S.fontSize - 0.5)), flashField,
     EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'Mplus output' }),
@@ -214,28 +273,31 @@ function newState(text: string): EditorState {
 
 // ---------- documents ----------
 
+// Opening an .out shows its output full size, with the input in its tab behind it;
+// an output without its input opens on its own.
 async function openPath(path: string) {
-  if (/\.out$/i.test(path)) {
+  const asOutput = /\.out$/i.test(path)
+  if (asOutput) {
     const inp = path.replace(/\.out$/i, '.inp')
-    if (S.folder.some((e) => e.path.toLowerCase() === inp.toLowerCase()) || S.init.platform !== 'windows') path = inp
+    if (S.folder.some((e) => e.path.toLowerCase() === inp.toLowerCase()) || (await api.exists(inp))) path = inp
   }
+  S.outMax = asOutput
   const have = S.docs.find((d) => d.path.toLowerCase() === path.toLowerCase())
   if (have) return activate(have.id)
   try {
     const r = await api.readDoc(path)
     const blank = S.docs.length === 1 && !S.docs[0].path && !S.docs[0].state.doc.length ? S.docs[0] : null
-    const secs = sections(r.out)
-    const first = secs.find((s) => s.tone) ?? secs.find((s) => s.key === 'Fit') ?? secs.find((s) => s.key === 'Results')
-    const d: Doc = { id: S.nextId++, path: r.path, name: base(r.path), state: newState(r.text), saved: r.text, out: r.out, outPath: r.outPath, outTime: r.outTime, plots: r.plots, data: null, dataKey: '', section: first?.key ?? '' }
+    const outOnly = /\.out$/i.test(r.path)
+    const d: Doc = { id: S.nextId++, path: r.path, name: base(r.path), state: newState(r.text), saved: r.text, out: r.out, outPath: r.outPath, outTime: r.outTime, plots: r.plots, data: null, dataKey: '', section: firstStop(outline(r.out))?.line ?? 0, outOnly }
     if (blank) S.docs.splice(S.docs.indexOf(blank), 1, d)
     else S.docs.push(d)
     activate(d.id)
-    loadData(d)
+    if (!outOnly) loadData(d)
   } catch (e) { toast(errText(e)) }
 }
 
 function newDoc() {
-  const d: Doc = { id: S.nextId++, path: '', name: 'Untitled.inp', state: newState(''), saved: '', out: '', outPath: '', outTime: 0, plots: false, data: null, dataKey: '', section: '' }
+  const d: Doc = { id: S.nextId++, path: '', name: 'Untitled.inp', state: newState(''), saved: '', out: '', outPath: '', outTime: 0, plots: false, data: null, dataKey: '', section: 0, outOnly: false }
   S.docs.push(d)
   activate(d.id)
   editor.focus()
@@ -276,7 +338,7 @@ async function closeDoc(id: number) {
 }
 
 async function save(d = cur(), as = false): Promise<boolean> {
-  if (!d) return false
+  if (!d || d.outOnly) return false
   if (d.id === S.active) d.state = editor.state
   let p = d.path
   if (!p || as) {
@@ -350,6 +412,7 @@ function markUsed(d: Doc) {
 // ---------- run ----------
 
 async function run(force = false) {
+  if (cur()?.outOnly) return
   const d = cur()
   if (!d) return
   if (S.running) return api.stop()
@@ -385,9 +448,7 @@ function onRunDone(r: { path: string; out: string; outPath: string; seconds: num
     d.outPath = r.outPath || d.outPath
     d.outTime = Date.now()
     d.plots = r.plots
-    const secs = sections(r.out)
-    const first = secs.find((s) => s.tone) ?? secs.find((s) => s.key === 'Fit') ?? secs.find((s) => s.key === 'Results') ?? secs[0]
-    d.section = first?.key ?? ''
+    d.section = firstStop(outline(r.out))?.line ?? 0
     if (d.id === S.active) setOutput(d, true)
     loadData(d)
   }
@@ -401,23 +462,24 @@ function onRunDone(r: { path: string; out: string; outPath: string; seconds: num
 // ---------- output ----------
 
 function setOutput(d: Doc, jump = false) {
+  S.items = outline(d.out)
   output.setState(EditorState.create({ doc: d.out, extensions: outputExtensions(d.out) }))
   renderOutHead()
+  renderOutline()
   if (d.section) requestAnimationFrame(() => jumpTo(d.section, jump))
 }
 
-function jumpTo(key: string, highlight = true) {
+function jumpTo(line: number, highlight = true) {
   const d = cur()
-  if (!d) return
-  const sec = sections(d.out).find((s) => s.key === key)
-  if (!sec) return
-  d.section = key
-  const line = output.state.doc.line(Math.min(sec.line, output.state.doc.lines))
-  output.dispatch({ effects: [EditorView.scrollIntoView(line.from, { y: 'start', yMargin: 8 }), ...(highlight ? [flash.of(sec.line)] : [])] })
+  if (!d || !line) return
+  d.section = line
+  const l = output.state.doc.line(Math.min(line, output.state.doc.lines))
+  output.dispatch({ effects: [EditorView.scrollIntoView(l.from, { y: 'start', yMargin: 8 }), ...(highlight ? [flash.of(line)] : [])] })
   if (highlight) setTimeout(() => output.dispatch({ effects: flash.of(null) }), 1400)
-  renderOutHead()
+  markOutline()
 }
 
+// The outline follows the output as it scrolls.
 let syncTimer = 0
 function outSectionSync() {
   clearTimeout(syncTimer)
@@ -426,10 +488,10 @@ function outSectionSync() {
     if (!d?.out) return
     const top = output.lineBlockAtHeight(output.scrollDOM.scrollTop + 10)
     const line = output.state.doc.lineAt(top.from).number
-    let on = ''
-    for (const s of sections(d.out)) if (!s.tone && s.line <= line + 2) on = s.key
-    if (on && on !== d.section) { d.section = on; renderOutHead() }
-  }, 80)
+    let on = 0
+    for (const s of S.items) if (!s.tone && s.line <= line + 2) on = s.line
+    if (on && on !== d.section) { d.section = on; markOutline() }
+  }, 60)
 }
 
 // ---------- rendering ----------
@@ -457,11 +519,15 @@ function renderLayout() {
   vars.style.width = L.varsW + 'px'
   ;($('[data-split=files]')).style.display = L.files ? '' : 'none'
   ;($('[data-split=vars]')).style.display = L.vars && hasDoc ? '' : 'none'
-  const showOut = L.output && hasDoc && !!cur()?.out
+  const d = cur()
+  const max = !!d?.out && (S.outMax || !!d?.outOnly)
+  const showOut = (L.output || max) && hasDoc && !!d?.out
   outp.style.display = showOut ? '' : 'none'
-  ;($('[data-split=output]')).style.display = showOut ? '' : 'none'
-  outp.style.height = L.outputPct + '%'
-  $('#editor').style.display = hasDoc ? '' : 'none'
+  ;($('[data-split=output]')).style.display = showOut && !max ? '' : 'none'
+  outp.style.height = max ? '' : L.outputPct + '%'
+  outp.classList.toggle('max', max)
+  $('.pane.ed').classList.toggle('collapsed', max)
+  $('#editor').style.display = hasDoc && !max ? '' : 'none'
   $('#tabs').style.display = hasDoc ? '' : 'none'
   const start = $('#start')
   start.hidden = hasDoc
@@ -497,7 +563,8 @@ function renderToolbar() {
   ;($('[data-act=plots]') as HTMLButtonElement).disabled = !d?.plots
   ;($('[data-act=diagram]') as HTMLButtonElement).disabled = !has
   ;($('[data-act=export]') as HTMLButtonElement).disabled = !d?.path
-  ;($('[data-act=save]') as HTMLButtonElement).disabled = !d
+  ;($('[data-act=save]') as HTMLButtonElement).disabled = !d || d.outOnly
+  ;($('[data-act=run]') as HTMLButtonElement).disabled = !d || d.outOnly
   ;($('[data-act=print]') as HTMLButtonElement).disabled = !d
   const m = $('#mplus')
   m.className = 'pill' + (S.init.mplus ? '' : ' missing')
@@ -618,11 +685,37 @@ function renderOutHead() {
   const d = cur()
   const el = $('#outhead')
   if (!d?.out) { el.innerHTML = ''; return }
-  const secs = sections(d.out)
+  const alerts = S.items.filter((s) => s.tone)
   const when = d.outTime ? new Date(d.outTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
-  el.innerHTML = `<span class="title">Output</span><div class="chips">${secs.map((s: Section) => `<button class="chip${s.tone ? ' ' + s.tone : ''}${d.section === s.key ? ' on' : ''}" data-sec="${s.key}">${s.tone === 'err' ? icon('warning', 'regular', 'i s') : ''}${esc(s.label)}</button>`).join('')}</div>
-    <span class="grow"></span><span class="meta">${esc(base(d.outPath))}${when ? ' · ' + when : ''}</span>`
-  el.querySelectorAll<HTMLElement>('[data-sec]').forEach((b) => (b.onclick = () => jumpTo(b.dataset.sec!)))
+  el.innerHTML = `<span class="title">Output</span>${alerts.map((s) => `<button class="chip ${s.tone}" data-line="${s.line}">${icon('warning', 'regular', 'i s')}${esc(s.label)}</button>`).join('')}
+    <span class="grow"></span><span class="meta">${esc(base(d.outPath))}${when ? ' · ' + when : ''}</span>
+    <button class="hb" data-act="toggle-outmax" title="${S.outMax ? 'Back to the input (Ctrl+Shift+O)' : 'Output full size (Ctrl+Shift+O)'}" ${d.outOnly ? 'disabled' : ''}>${icon(S.outMax ? 'arrows-in-simple' : 'arrows-out-simple')}</button>`
+  el.querySelectorAll<HTMLElement>('[data-line]').forEach((b) => (b.onclick = () => jumpTo(+b.dataset.line!)))
+  el.ondblclick = (e) => { if (!(e.target as HTMLElement).closest('button') && !d.outOnly) act('toggle-outmax') }
+}
+
+// The outline lists the headings of the output; folded, it leaves a narrow strip.
+function renderOutline() {
+  const el = $('#outline')
+  const hidden = !!S.layout.outlineHidden
+  el.classList.toggle('folded', hidden)
+  if (hidden) {
+    el.innerHTML = `<button class="fold" data-act="toggle-outline" title="Show the sections">${icon('caret-right')}</button>`
+    return
+  }
+  el.innerHTML = `<div class="ohead"><span>Sections</span><button class="fold" data-act="toggle-outline" title="Hide the sections">${icon('caret-left')}</button></div>
+    <div class="olist">${S.items.filter((s) => !s.tone).map((s) => `<div class="oi l${s.level}" data-line="${s.line}"><span>${esc(s.label)}</span>${s.tip ? `<i class="ti" data-tip="${esc(s.tip)}">${icon('info', 'regular', 'i s')}</i>` : ''}</div>`).join('')}</div>`
+  el.querySelectorAll<HTMLElement>('.oi').forEach((o) => (o.onclick = () => jumpTo(+o.dataset.line!)))
+  markOutline()
+}
+
+function markOutline() {
+  const d = cur()
+  const on = $('#outline').querySelector('.oi.on')
+  const next = $('#outline').querySelector<HTMLElement>(`.oi[data-line="${d?.section ?? 0}"]`)
+  if (on === next) return
+  on?.classList.remove('on')
+  if (next) { next.classList.add('on'); next.scrollIntoView({ block: 'nearest' }) }
 }
 
 function renderStart() {
@@ -689,7 +782,9 @@ async function act(a: string, el?: HTMLElement) {
     }
     case 'toggle-files': S.layout.files = !S.layout.files; if (S.layout.files && !S.folderDir && d?.path) loadFolder(dirOf(d.path)); persist(); return render()
     case 'toggle-vars': S.layout.vars = !S.layout.vars; persist(); return render()
-    case 'toggle-output': S.layout.output = !S.layout.output; persist(); return render()
+    case 'toggle-output': S.layout.output = !S.layout.output; if (!S.layout.output) S.outMax = false; persist(); return render()
+    case 'toggle-outmax': if (!d?.out || d.outOnly) return; S.outMax = !S.outMax; render(); renderOutHead(); return S.outMax ? output.focus() : editor.focus()
+    case 'toggle-outline': S.layout.outlineHidden = !S.layout.outlineHidden; persist(); return renderOutline()
     case 'find': return openSearchPanel(document.activeElement && $('#output').contains(document.activeElement) ? output : editor)
     case 'replace': return openSearchPanel(editor)
     case 'goto': return gotoLine(editor)
@@ -877,7 +972,7 @@ function splitters() {
 
 // Shortcuts when there is no native menu (design preview, or a platform without one).
 function browserKeys() {
-  const map: Record<string, string> = { 'Ctrl+n': 'new', 'Ctrl+o': 'open', 'Ctrl+s': 'save', 'Ctrl+Shift+S': 'save-as', 'Ctrl+e': 'export', 'Ctrl+w': 'close-tab', 'Alt+r': 'run', 'Alt+v': 'plots', 'Alt+d': 'diagram', 'Ctrl+j': 'toggle-output', 'Ctrl+Shift+E': 'toggle-files', 'Ctrl+Shift+V': 'toggle-vars', 'F5': 'run' }
+  const map: Record<string, string> = { 'Ctrl+n': 'new', 'Ctrl+o': 'open', 'Ctrl+s': 'save', 'Ctrl+Shift+S': 'save-as', 'Ctrl+e': 'export', 'Ctrl+w': 'close-tab', 'Alt+r': 'run', 'Alt+v': 'plots', 'Alt+d': 'diagram', 'Ctrl+j': 'toggle-output', 'Ctrl+Shift+E': 'toggle-files', 'Ctrl+Shift+V': 'toggle-vars', 'Ctrl+Shift+O': 'toggle-outmax', 'F5': 'run' }
   document.addEventListener('keydown', (e) => {
     const k = (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.shiftKey && (e.ctrlKey || e.metaKey) ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key
     const a = map[k]

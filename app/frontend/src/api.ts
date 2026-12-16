@@ -1,7 +1,7 @@
 // The bridge to Ninety's Go side. In a plain browser (design preview) a mock stands in.
 import type { VarInfo } from './mplus'
 
-export type Layout = { files: boolean; vars: boolean; output: boolean; filesW: number; varsW: number; outputPct: number }
+export type Layout = { files: boolean; vars: boolean; output: boolean; filesW: number; varsW: number; outputPct: number; outlineHidden?: boolean }
 export type Init = { version: string; platform: string; mplus: string; mplusName: string; recent: string[]; startFile: string; fontSize: number; layout: Layout; autoRun?: boolean; theme?: string }
 export type Doc = { path: string; text: string; outPath: string; out: string; outTime: number; plots: boolean }
 export type Entry = { name: string; path: string; kind: 'inp' | 'out' | 'data' | 'dir' }
@@ -43,6 +43,7 @@ export const api = {
   openDialog: (): Promise<string> => bridge.call('OpenDialog'),
   saveDialog: (name: string): Promise<string> => bridge.call('SaveDialog', name),
   dataDialog: (dir: string): Promise<string> => bridge.call('DataDialog', dir),
+  exists: (p: string): Promise<boolean> => bridge.call('Exists', p),
   readDoc: (p: string): Promise<Doc> => bridge.call('ReadDoc', p),
   saveDoc: (p: string, text: string): Promise<void> => bridge.call('SaveDoc', p, text),
   folder: (dir: string): Promise<Entry[]> => bridge.call('Folder', dir),

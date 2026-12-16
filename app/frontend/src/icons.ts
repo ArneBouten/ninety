@@ -40,6 +40,9 @@ import i36 from '@phosphor-icons/core/assets/regular/folder-open.svg?raw'
 import i37 from '@phosphor-icons/core/assets/duotone/folder-simple-duotone.svg?raw'
 import i38 from '@phosphor-icons/core/assets/duotone/table-duotone.svg?raw'
 import i39 from '@phosphor-icons/core/assets/duotone/question-duotone.svg?raw'
+import i41 from '@phosphor-icons/core/assets/regular/arrows-in-simple.svg?raw'
+import i42 from '@phosphor-icons/core/assets/regular/arrows-out-simple.svg?raw'
+import i43 from '@phosphor-icons/core/assets/regular/caret-left.svg?raw'
 import i40 from '@phosphor-icons/core/assets/duotone/swap-duotone.svg?raw'
 
 const icons: Record<string, string> = {
@@ -84,6 +87,9 @@ const icons: Record<string, string> = {
   'duotone:table': i38,
   'duotone:question': i39,
   'duotone:swap': i40,
+  'regular:arrows-in-simple': i41,
+  'regular:arrows-out-simple': i42,
+  'regular:caret-left': i43,
 }
 
 export function icon(name: string, style: 'regular' | 'duotone' = 'regular', cls = 'i'): string {

@@ -146,6 +146,9 @@ func (s *Service) ReadDoc(path string) (Doc, error) {
 	if strings.EqualFold(filepath.Ext(path), ".out") {
 		d.OutPath, d.Out = path, d.Text
 		d.Text = ""
+		if fi, err := os.Stat(path); err == nil {
+			d.OutTime = fi.ModTime().UnixMilli()
+		}
 	} else {
 		d.OutPath = strings.TrimSuffix(path, filepath.Ext(path)) + ".out"
 		if fi, err := os.Stat(d.OutPath); err == nil {
@@ -158,6 +161,9 @@ func (s *Service) ReadDoc(path string) (Doc, error) {
 	addRecent(path)
 	return d, nil
 }
+
+// Exists reports whether a file is there, such as the input next to an output.
+func (s *Service) Exists(path string) bool { return exists(path) }
 
 // SaveDoc writes the input as the user wrote it. Before overwriting, the previous
 // version goes to Ninety's backup folder.

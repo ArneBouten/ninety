@@ -98,7 +98,11 @@ func main() {
 	}
 }
 
-func isInput(p string) bool { return strings.EqualFold(filepath.Ext(p), ".inp") }
+// isInput accepts Mplus inputs and outputs given on the command line or by Windows.
+func isInput(p string) bool {
+	e := filepath.Ext(p)
+	return strings.EqualFold(e, ".inp") || strings.EqualFold(e, ".out")
+}
 
 // buildMenu copies the Mplus Editor's menu bar and shortcuts, so nothing moves for
 // people who switch: File, Edit, View, Mplus, Plot, Diagram, Window, Help.
@@ -141,6 +145,8 @@ func buildMenu(app *application.App, s *Service) *application.Menu {
 	view := m.AddSubmenu("View")
 	view.Add("Files").SetAccelerator("CmdOrCtrl+Shift+E").OnClick(send("toggle-files"))
 	view.Add("Variables").SetAccelerator("CmdOrCtrl+Shift+V").OnClick(send("toggle-vars"))
+	view.Add("Output Full Size").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(send("toggle-outmax"))
+	view.Add("Output Outline").OnClick(send("toggle-outline"))
 	view.Add("Output").SetAccelerator("CmdOrCtrl+J").OnClick(send("toggle-output"))
 	view.AddSeparator()
 	view.Add("Zoom In").SetAccelerator("CmdOrCtrl+=").OnClick(send("zoom-in"))

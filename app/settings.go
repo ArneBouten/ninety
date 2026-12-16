@@ -16,6 +16,8 @@ type Layout struct {
 	FilesW    int  `json:"filesW"`
 	VarsW     int  `json:"varsW"`
 	OutputPct int  `json:"outputPct"`
+	// OutlineHidden folds the output's outline away; it shows by default.
+	OutlineHidden bool `json:"outlineHidden"`
 }
 
 type settings struct {

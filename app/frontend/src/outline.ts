@@ -103,6 +103,7 @@ const short: [RegExp, string][] = [
   [/^COUNT PROPORTION OF ZERO/, 'Count proportions'],
   [/^LATENT TRANSITION PROBABILITIES/, 'Transition probabilities'],
   [/^TOTAL, TOTAL INDIRECT/, 'Indirect effects'],
+  [/^STANDARDIZED MODEL RESULTS/, 'Standardized results'],
   [/^CLASSIFICATION OF INDIVIDUALS/, 'Most likely class'],
   [/^RMSEA/, 'RMSEA'],
   [/^SRMR/, 'SRMR'],

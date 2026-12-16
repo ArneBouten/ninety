@@ -194,6 +194,7 @@ export const mock = {
         outPath: a[0].replace(/\.inp$/, '.out'), out: q.get('noout') ? '' : q.get('err') ? out.replace('INPUT READING TERMINATED NORMALLY', '*** ERROR in MODEL command\n  Unknown variable(s) in a BY statement:  AUTF5\n\nINPUT READING TERMINATED NORMALLY') : out,
         outTime: Date.now() - 600000, plots: false,
       }
+      case 'Exists': return !/only/.test(a[0])
       case 'Folder': return [
         { name: 'bpnf_cfa.inp', path: '', kind: 'inp' }, { name: 'bpnf_sem.inp', path: '', kind: 'inp' },
         { name: 'bpnf_cfa.out', path: '', kind: 'out' }, { name: 'bpnf_wave1.sav', path: '', kind: 'data' },
