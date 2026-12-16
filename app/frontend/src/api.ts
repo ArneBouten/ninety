@@ -44,6 +44,7 @@ export const api = {
   saveDialog: (name: string): Promise<string> => bridge.call('SaveDialog', name),
   dataDialog: (dir: string): Promise<string> => bridge.call('DataDialog', dir),
   exists: (p: string): Promise<boolean> => bridge.call('Exists', p),
+  setMenuState: (st: Record<string, unknown>) => bridge.call('SetMenuState', st),
   readDoc: (p: string): Promise<Doc> => bridge.call('ReadDoc', p),
   saveDoc: (p: string, text: string): Promise<void> => bridge.call('SaveDoc', p, text),
   folder: (dir: string): Promise<Entry[]> => bridge.call('Folder', dir),

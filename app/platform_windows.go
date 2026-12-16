@@ -146,6 +146,9 @@ func openDiagrammer(mplusExe, outPath string) error {
 	if !exists(d) {
 		return fmt.Errorf("the Mplus Diagrammer isn't installed next to Mplus")
 	}
+	if outPath == "" {
+		return shellOpen(d, "", filepath.Dir(d))
+	}
 	outPath = filepath.Clean(outPath)
 	return shellOpen(d, `"`+outPath+`"`, filepath.Dir(outPath))
 }

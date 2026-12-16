@@ -27,8 +27,9 @@ type Service struct {
 	ready     bool
 	dirty     bool
 
-	mu  sync.Mutex
-	cmd *exec.Cmd
+	mu   sync.Mutex
+	cmd  *exec.Cmd
+	menu *menus
 }
 
 func NewService() *Service { return &Service{} }

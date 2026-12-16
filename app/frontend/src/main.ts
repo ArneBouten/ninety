@@ -1,9 +1,9 @@
 import './styles.css'
 import { EditorState, Compartment, StateEffect, StateField, type Extension } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, placeholder, ViewPlugin, Decoration, WidgetType, type DecorationSet } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment, undo, redo } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment, undo, redo, selectAll } from '@codemirror/commands'
 import { autocompletion, completionKeymap, closeBrackets } from '@codemirror/autocomplete'
-import { search, searchKeymap, openSearchPanel, gotoLine } from '@codemirror/search'
+import { search, searchKeymap, openSearchPanel, gotoLine, findNext, findPrevious } from '@codemirror/search'
 import { bracketMatching, indentUnit } from '@codemirror/language'
 import { api, connect, type Init, type DataInfo, type Entry, type Question, type Problem, type Layout } from './api'
 import { mplus, mplusOut, completions, type VarInfo } from './mplus'
@@ -227,6 +227,12 @@ const flashField = StateField.define<DecorationSet>({
   },
   provide: (f) => EditorView.decorations.from(f),
 })
+
+// The view a command applies to: the output when it has (or last had) the focus.
+let outputLast = false
+const lastView = () => (outputLast && cur()?.out ? output : editor)
+document.addEventListener('focusin', (e) => { const t = e.target as HTMLElement; if (t.closest('#output')) outputLast = true; else if (t.closest('#editor')) outputLast = false })
+document.addEventListener('contextmenu', (e) => { const t = e.target as HTMLElement; if (t.closest('#output')) outputLast = true; else if (t.closest('#editor')) outputLast = false }, true)
 
 function makeEditors() {
   editor = new EditorView({ parent: $('#editor'), state: EditorState.create({ extensions: editorExtensions() }) })
@@ -507,6 +513,34 @@ function render() {
   status()
   const d = cur()
   api.setTitle(d ? `${d.name}${isDirty(d) ? ' •' : ''} — Ninety` : 'Ninety')
+  menuState()
+}
+
+// The menu bar shows check marks for what is visible and greys out what doesn't apply.
+let menuTimer = 0
+function menuState() {
+  clearTimeout(menuTimer)
+  menuTimer = window.setTimeout(() => {
+    const d = cur(), L = S.layout
+    api.setMenuState({
+      Files: L.files, Vars: L.vars, Output: L.output, OutMax: !!d?.out && (S.outMax || !!d?.outOnly), Outline: !L.outlineHidden,
+      HasDoc: !!d, CanSave: !!d && !d.outOnly, CanRun: !!d && !d.outOnly && !!S.init.mplus, Running: S.running,
+      HasOut: !!d?.out, Plots: !!d?.plots, CanExport: !!d?.path && !d.outOnly, OutOnly: !!d?.outOnly,
+      Recent: S.init.recent ?? [], Tabs: S.docs.map((x) => ({ id: x.id, name: x.name, active: x.id === S.active })),
+    })
+  }, 30)
+}
+
+// Help > Keyboard shortcuts: every shortcut in one place, as Windows asks.
+function shortcutsDialog() {
+  const rows: [string, string][] = [
+    ['Run Mplus', 'Alt+R or F5'], ['View plots', 'Alt+V'], ['View diagram', 'Alt+D'],
+    ['New, open, save', 'Ctrl+N, Ctrl+O, Ctrl+S'], ['Save as', 'Ctrl+Shift+S'], ['Export for sharing', 'Ctrl+E'], ['Close tab', 'Ctrl+W'],
+    ['Find, find next, find previous', 'Ctrl+F, F3, Shift+F3'], ['Replace', 'Ctrl+H'], ['Go to line', 'Ctrl+G'], ['Comment or uncomment lines', 'Ctrl+/'],
+    ['Files, variables, output', 'Ctrl+Shift+E, Ctrl+Shift+V, Ctrl+J'], ['Output full size', 'Ctrl+Shift+O'],
+    ['Next and previous tab', 'Ctrl+Tab, Ctrl+Shift+Tab'], ['Zoom in, out, reset', 'Ctrl+=, Ctrl+-, Ctrl+0'], ['Mplus User\'s Guide', 'F1'],
+  ]
+  return ask('Keyboard shortcuts', '', [['ok', 'Close', true]], `<table class="keys">${rows.map(([a, k]) => `<tr><td>${esc(a)}</td><td><kbd>${k.split(', ').map(esc).join('</kbd>, <kbd>')}</kbd></td></tr>`).join('')}</table>`)
 }
 
 function renderLayout() {
@@ -540,7 +574,7 @@ function renderLayout() {
 
 function renderTabs() {
   $('#tabs').innerHTML = S.docs.map((d) => `
-    <div class="tab${d.id === S.active ? ' on' : ''}${isDirty(d) ? ' dirty' : ''}" data-tab="${d.id}" title="${esc(d.path || d.name)}">
+    <div class="tab${d.id === S.active ? ' on' : ''}${isDirty(d) ? ' dirty' : ''}" data-tab="${d.id}" title="${esc(d.path || d.name)}" style="--custom-contextmenu-data: ${d.id}">
       <span>${esc(d.name)}</span><button class="x" data-close="${d.id}" aria-label="Close ${esc(d.name)}">${icon('x')}</button>
     </div>`).join('')
   $('#tabs').querySelectorAll<HTMLElement>('.tab').forEach((t) => {
@@ -672,7 +706,7 @@ function renderFiles() {
   const d = cur()
   const ic = { inp: 'file-text', out: 'file', data: 'database', dir: 'folder-simple' } as const
   el.innerHTML = `<div class="head"><span class="title" title="${esc(S.folderDir)}">${esc(base(S.folderDir) || 'Files')}</span></div>
-    <div class="fl">${S.folder.map((e) => `<div class="f ${e.kind}${d && e.path.toLowerCase() === d.path.toLowerCase() ? ' on' : ''}" data-path="${esc(e.path)}" data-kind="${e.kind}" title="${esc(e.name)}">${icon(ic[e.kind])}<span>${esc(e.name)}</span></div>`).join('')}</div>`
+    <div class="fl">${S.folder.map((e, i) => `<div style="--custom-contextmenu-data: ${i}" class="f ${e.kind}${d && e.path.toLowerCase() === d.path.toLowerCase() ? ' on' : ''}" data-path="${esc(e.path)}" data-kind="${e.kind}" title="${esc(e.name)}">${icon(ic[e.kind])}<span>${esc(e.name)}</span></div>`).join('')}</div>`
   el.querySelectorAll<HTMLElement>('.f').forEach((f) => { const h = (ev: MouseEvent) => {
     const k = f.dataset.kind, p = f.dataset.path!
     if (k === 'inp' || k === 'out') openPath(p)
@@ -752,6 +786,22 @@ function status() {
 
 async function act(a: string, el?: HTMLElement) {
   const d = cur()
+  // Actions from context menus and the Window menu carry an argument after a colon.
+  const [verb, arg] = a.includes(':') ? [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)] : [a, '']
+  if (arg) {
+    const doc = S.docs.find((x) => x.id === +arg)
+    const entry = S.folder[+arg]
+    switch (verb) {
+      case 'tab': return doc && activate(doc.id)
+      case 'close-tab': return doc && closeDoc(doc.id)
+      case 'close-others': for (const x of S.docs.filter((x) => x.id !== +arg)) { await closeDoc(x.id); if (S.docs.includes(x)) return } return
+      case 'reveal-tab': return doc?.path && api.reveal(doc.path)
+      case 'open-file': return entry && (entry.kind === 'data' ? setDataFile(entry.path) : entry.kind === 'dir' ? loadFolder(entry.path) : openPath(entry.path))
+      case 'use-data': return entry?.kind === 'data' ? setDataFile(entry.path) : toast('Only a data file can be the data file of the input')
+      case 'reveal-file': return entry && api.reveal(entry.path)
+    }
+    return
+  }
   switch (a) {
     case 'new': return newDoc()
     case 'open': { const p = await api.openDialog(); if (p) openPath(p); return }
@@ -786,10 +836,20 @@ async function act(a: string, el?: HTMLElement) {
     case 'toggle-output': S.layout.output = !S.layout.output; if (!S.layout.output) S.outMax = false; persist(); return render()
     case 'toggle-outmax': if (!d?.out || d.outOnly) return; S.outMax = !S.outMax; render(); renderOutHead(); return S.outMax ? output.focus() : editor.focus()
     case 'toggle-outline': S.layout.outlineHidden = !S.layout.outlineHidden; persist(); return renderOutline()
-    case 'find': return openSearchPanel(document.activeElement && $('#output').contains(document.activeElement) ? output : editor)
+    case 'find': return openSearchPanel(lastView())
     case 'replace': return openSearchPanel(editor)
     case 'goto': return gotoLine(editor)
     case 'comment': return toggleComment(editor)
+    case 'find-next': return findNext(lastView())
+    case 'find-prev': return findPrevious(lastView())
+    case 'select-all': {
+      const ae = document.activeElement as HTMLInputElement | null
+      if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) return ae.select()
+      const v = lastView(); v.focus(); return selectAll(v)
+    }
+    case 'diagrammer': return api.openDiagram('', S.init.mplus).catch((e) => toast(errText(e)))
+    case 'shortcuts': return shortcutsDialog()
+    case 'report': return api.openURL('https://github.com/ArneBouten/ninety/issues')
     case 'undo': return undo(editor)
     case 'redo': return redo(editor)
     case 'zoom-in': return zoom(1)

@@ -1,8 +1,9 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
 
-/* Calm, Positron-like: light panels with thin lines, one steel-cobalt accent,
-   amber only for the column-90 ruler. Dark follows the system. */
+/* Calm, Positron-like: light panels with thin lines, one cobalt accent for the
+   interface, amber only for the column-90 ruler. The syntax has hues of its own
+   (indigo commands, teal keywords), so the interface blue stays rare. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f3f5f8, #0f1218);
@@ -14,8 +15,9 @@
   --ink: light-dark(#1b2130, #e5e8ef);
   --soft: light-dark(#566175, #a4adbf);
   --faint: light-dark(#848ea2, #7a8498);
-  --accent: light-dark(#2d5fae, #7fa2e3);
-  --accent-strong: light-dark(#2d5fae, #3e6fc2);
+  --accent: light-dark(#3a6cc0, #86a9ea);
+  --accent-strong: light-dark(#3a6cc0, #3e6fc2);
+  --accent-ink: light-dark(#2d5fae, #a3bff0);
   --accent-pale: light-dark(#e8eff9, #1c2740);
   --amber: #f0a423;
   --ok: light-dark(#1d7f55, #5cc99a);
@@ -31,8 +33,8 @@
   --tile-light: light-dark(#ffffff, rgb(255 255 255 / 0.04));
   --shadow: 0 8px 24px -8px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
 
-  --syn-cmd: light-dark(#2d5fae, #8db0f0);
-  --syn-kw: light-dark(#2d5fae, #8db0f0);
+  --syn-cmd: light-dark(#5a3ea6, #b8a5f4);
+  --syn-kw: light-dark(#0a7a70, #5ccdbd);
   --syn-opt: light-dark(#1b2130, #e5e8ef);
   --syn-com: light-dark(#8a93a6, #7c8599);
   --syn-num: light-dark(#7a4f00, #e8c27a);
@@ -83,7 +85,7 @@ svg.i.l { width: 20px; height: 20px }
 .tile svg path[opacity] { opacity: 1; fill: var(--tint, transparent) }
 .tile:hover:not(:disabled) { border-color: var(--frame-hover); background: var(--panel) }
 .tile:active:not(:disabled), .tile[aria-pressed=true] { background: var(--accent-pale); border-color: color-mix(in srgb, var(--accent) 45%, var(--frame)); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08) }
-.tile[aria-pressed=true] { color: var(--accent) }
+.tile[aria-pressed=true] { color: var(--accent-ink) }
 .tile:disabled { opacity: .45; cursor: default; box-shadow: none }
 .tile.new { --tint: var(--t-new) } .tile.open { --tint: var(--t-open) } .tile.save { --tint: var(--t-save) }
 .tile.plot { --tint: var(--t-plot) } .tile.diag { --tint: var(--t-diag) } .tile.export { --tint: var(--t-export) } .tile.print { --tint: var(--t-print) }
@@ -131,7 +133,7 @@ svg.i.l { width: 20px; height: 20px }
 .chips { display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none }
 .chip { height: 24px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 12px; color: var(--soft); font-weight: 500; font-size: 12px; white-space: nowrap }
 .chip:hover { background: var(--hover); color: var(--ink) }
-.chip.on { background: var(--accent-pale); color: var(--accent) }
+.chip.on { background: var(--accent-pale); color: var(--accent-ink) }
 .chip.err { color: var(--err) } .chip.err.on { background: var(--err-bg) }
 .chip.warn { color: var(--warn) } .chip.warn.on { background: var(--warn-bg) }
 .title { align-self: center; padding: 0 8px; font-weight: 600; white-space: nowrap }
@@ -180,7 +182,7 @@ svg.i.l { width: 20px; height: 20px }
 .oi.l1 { font-weight: 500; margin-top: 2px }
 .oi.l2 { padding-left: 20px; color: var(--soft); font-size: 12px }
 .oi:hover { background: var(--hover) }
-.oi.on { background: var(--accent-pale); color: var(--accent); border-left-color: var(--accent) }
+.oi.on { background: var(--accent-pale); color: var(--accent-ink); border-left-color: var(--accent) }
 .ti { display: inline-grid; place-items: center; color: var(--faint); opacity: .6; cursor: help; flex: none; font-style: normal }
 .ti:hover, .oi:hover .ti { opacity: 1 }
 .ti:hover { color: var(--accent) }
@@ -284,3 +286,14 @@ dialog ul { margin: 0 0 14px; padding-left: 18px; color: var(--soft) }
   .cm-editor { height: auto !important } .cm-gutters { display: none }
 }
 .head .chip { align-self: center; margin-left: 4px }
+
+/* native context menus (Wails): what is clicked decides which one */
+#editor { --custom-contextmenu: editor }
+#output { --custom-contextmenu: output }
+.tab { --custom-contextmenu: tab }
+.f { --custom-contextmenu: file }
+.cm-panels, input, textarea { --custom-contextmenu: initial }
+.keys { border-collapse: collapse; margin: 4px 0 14px; font-size: 12.5px }
+.keys td { padding: 4px 18px 4px 0; vertical-align: top }
+.keys td:first-child { color: var(--soft) }
+kbd { font: 11.5px var(--mono); padding: 1px 5px; border: 1px solid var(--frame); border-bottom-width: 2px; border-radius: 4px; background: var(--panel) }

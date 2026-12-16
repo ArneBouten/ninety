@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -65,7 +64,8 @@ func main() {
 		}
 	})
 
-	app.Menu.Set(buildMenu(app, svc))
+	app.Menu.Set(svc.buildMenu())
+	svc.buildContextMenus()
 
 	st := loadSettings()
 	w, h := 1360, 860
@@ -102,81 +102,6 @@ func main() {
 func isInput(p string) bool {
 	e := filepath.Ext(p)
 	return strings.EqualFold(e, ".inp") || strings.EqualFold(e, ".out")
-}
-
-// buildMenu copies the Mplus Editor's menu bar and shortcuts, so nothing moves for
-// people who switch: File, Edit, View, Mplus, Plot, Diagram, Window, Help.
-func buildMenu(app *application.App, s *Service) *application.Menu {
-	m := app.NewMenu()
-	send := func(action string) func(*application.Context) {
-		return func(*application.Context) { s.emit("menu", action) }
-	}
-	if runtime.GOOS == "darwin" {
-		m.AddRole(application.AppMenu)
-	}
-	file := m.AddSubmenu("File")
-	file.Add("New").SetAccelerator("CmdOrCtrl+N").OnClick(send("new"))
-	file.Add("Open...").SetAccelerator("CmdOrCtrl+O").OnClick(send("open"))
-	file.Add("Save").SetAccelerator("CmdOrCtrl+S").OnClick(send("save"))
-	file.Add("Save As...").SetAccelerator("CmdOrCtrl+Shift+S").OnClick(send("save-as"))
-	file.AddSeparator()
-	file.Add("Export for sharing...").SetAccelerator("CmdOrCtrl+E").OnClick(send("export"))
-	file.Add("Print...").SetAccelerator("CmdOrCtrl+P").OnClick(send("print"))
-	file.AddSeparator()
-	file.Add("Close").SetAccelerator("CmdOrCtrl+W").OnClick(send("close-tab"))
-	if runtime.GOOS != "darwin" {
-		file.Add("Exit").OnClick(send("close-window"))
-	}
-
-	edit := m.AddSubmenu("Edit")
-	edit.AddRole(application.Undo)
-	edit.AddRole(application.Redo)
-	edit.AddSeparator()
-	edit.AddRole(application.Cut)
-	edit.AddRole(application.Copy)
-	edit.AddRole(application.Paste)
-	edit.AddRole(application.SelectAll)
-	edit.AddSeparator()
-	edit.Add("Find").SetAccelerator("CmdOrCtrl+F").OnClick(send("find"))
-	edit.Add("Replace").SetAccelerator("CmdOrCtrl+H").OnClick(send("replace"))
-	edit.Add("Go to Line...").SetAccelerator("CmdOrCtrl+G").OnClick(send("goto"))
-	edit.Add("Comment or Uncomment Lines").SetAccelerator("CmdOrCtrl+/").OnClick(send("comment"))
-
-	view := m.AddSubmenu("View")
-	view.Add("Files").SetAccelerator("CmdOrCtrl+Shift+E").OnClick(send("toggle-files"))
-	view.Add("Variables").SetAccelerator("CmdOrCtrl+Shift+V").OnClick(send("toggle-vars"))
-	view.Add("Output Full Size").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(send("toggle-outmax"))
-	view.Add("Output Outline").OnClick(send("toggle-outline"))
-	view.Add("Output").SetAccelerator("CmdOrCtrl+J").OnClick(send("toggle-output"))
-	view.AddSeparator()
-	view.Add("Zoom In").SetAccelerator("CmdOrCtrl+=").OnClick(send("zoom-in"))
-	view.Add("Zoom Out").SetAccelerator("CmdOrCtrl+-").OnClick(send("zoom-out"))
-	view.Add("Reset Zoom").SetAccelerator("CmdOrCtrl+0").OnClick(send("zoom-reset"))
-
-	mp := m.AddSubmenu("Mplus")
-	mp.Add("Run Mplus").SetAccelerator("Alt+R").OnClick(send("run"))
-	mp.Add("Stop").OnClick(send("stop"))
-	mp.AddSeparator()
-	mp.Add("Convert lavaan Model...").OnClick(send("lavaan"))
-	mp.AddSeparator()
-	mp.Add("Mplus Location...").OnClick(send("mplus-location"))
-
-	plot := m.AddSubmenu("Plot")
-	plot.Add("View Plots").SetAccelerator("Alt+V").OnClick(send("plots"))
-
-	diag := m.AddSubmenu("Diagram")
-	diag.Add("View Diagram").SetAccelerator("Alt+D").OnClick(send("diagram"))
-
-	win := m.AddSubmenu("Window")
-	win.Add("Next Tab").SetAccelerator("Ctrl+Tab").OnClick(send("next-tab"))
-	win.Add("Previous Tab").SetAccelerator("Ctrl+Shift+Tab").OnClick(send("prev-tab"))
-
-	help := m.AddSubmenu("Help")
-	help.Add("Mplus User's Guide").SetAccelerator("F1").OnClick(send("help-guide"))
-	help.Add("Mplus Discussion Forum").OnClick(send("help-forum"))
-	help.AddSeparator()
-	help.Add("About Ninety").OnClick(send("about"))
-	return m
 }
 
 // windowsOptions keeps the WebView's cache in Ninety's own folder. NINETY_DEBUG_PORT
