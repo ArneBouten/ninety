@@ -50,12 +50,58 @@ func Looks(text string) bool {
 	return strings.Contains(t, "=~") || strings.Contains(t, "~~") || regexp.MustCompile(`(?m)^\s*[A-Za-z.][\w.]*\s*(\+\s*[A-Za-z.][\w.]*\s*)*~[^~]`).MatchString(t)
 }
 
-// stripRString takes the model out of R code such as model <- ' ... '.
+var rBlock = regexp.MustCompile(`(?s)[A-Za-z.][A-Za-z0-9._]*\s*(?:<-|=)\s*(['"])(.*?)(['"])`)
+
+// stripRString takes the model out of R code such as model <- ' ... ', also when
+// the code goes on with a cfa() or sem() call.
 func stripRString(text string) string {
 	if m := rAssign.FindStringSubmatch(text); m != nil {
 		return m[2]
 	}
+	if m := rBlock.FindStringSubmatch(text); m != nil && m[1] == m[3] && looksOps.MatchString(m[2]) {
+		return m[2]
+	}
 	return text
+}
+
+var (
+	rOrdered = regexp.MustCompile(`ordered\s*=\s*c\(([^)]*)\)`)
+	rEstim   = regexp.MustCompile(`estimator\s*=\s*["']([A-Za-z]+)["']`)
+	rGroup   = regexp.MustCompile(`group\s*=\s*["']([A-Za-z.][\w.]*)["']`)
+	rCluster = regexp.MustCompile(`cluster\s*=\s*["']([A-Za-z.][\w.]*)["']`)
+	rStdLV   = regexp.MustCompile(`std\.lv\s*=\s*(TRUE|T)\b`)
+)
+
+// callOptions reads the options of a cfa(), sem() or lavaan() call pasted with the
+// model and says where they go in Mplus.
+func callOptions(text string) []string {
+	call := text
+	if m := rBlock.FindStringIndex(text); m != nil {
+		call = text[:m[0]] + text[m[1]:]
+	}
+	var out []string
+	if m := rOrdered.FindStringSubmatch(call); m != nil {
+		var names []string
+		for _, n := range strings.Split(m[1], ",") {
+			if n = strings.Trim(strings.TrimSpace(n), `"'`); n != "" {
+				names = append(names, n)
+			}
+		}
+		out = append(out, "Add to VARIABLE: CATEGORICAL = "+strings.Join(names, " ")+";")
+	}
+	if m := rEstim.FindStringSubmatch(call); m != nil {
+		out = append(out, "Add to ANALYSIS: ESTIMATOR = "+strings.ToUpper(m[1])+";")
+	}
+	if m := rGroup.FindStringSubmatch(call); m != nil {
+		out = append(out, "Add to VARIABLE: GROUPING = "+m[1]+" (1 = name 2 = name); with the values and names of your groups.")
+	}
+	if m := rCluster.FindStringSubmatch(call); m != nil {
+		out = append(out, "Add to VARIABLE: CLUSTER = "+m[1]+"; and to ANALYSIS: TYPE = COMPLEX;")
+	}
+	if rStdLV.MatchString(call) {
+		out = append(out, "std.lv = TRUE: free the first loading with * (f BY y1* y2 y3;) and fix the factor variance (f@1;).")
+	}
+	return out
 }
 
 type term struct {
@@ -264,7 +310,7 @@ func Convert(text string) Result {
 		}
 	}
 	if len(r.Model) > 0 {
-		r.Notes = append(r.Notes, "Options from the lavaan call, such as ordered = (CATEGORICAL), estimator (ANALYSIS) or std.lv = TRUE, aren't part of the model text; set them in Mplus.")
+		r.Notes = append(r.Notes, callOptions(text)...)
 	}
 	return r
 }

@@ -101,6 +101,11 @@ function shell() {
     </main>
     <footer class="status" id="status"></footer>
   </div>`
+  // Toolbar, rail and output chips don't take the focus, so typing stays in the editor
+  // (and Enter doesn't press the last button again).
+  document.addEventListener('mousedown', (e) => {
+    if ((e.target as HTMLElement).closest('header.bar button, nav.rail button, #outhead button')) e.preventDefault()
+  })
   document.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null
     if (b && !(b as HTMLButtonElement).disabled) act(b.dataset.act!, b)
@@ -135,7 +140,11 @@ const ruler = ViewPlugin.fromClass(class {
     this.el.className = 'cm-ruler'
     view.scrollDOM.appendChild(this.el)
     this.place()
+    this.ro = new ResizeObserver(() => this.place())
+    this.ro.observe(view.scrollDOM)
+    this.ro.observe(view.contentDOM)
   }
+  ro: ResizeObserver
   place() {
     const v = this.view
     const left = v.contentDOM.offsetLeft + 90 * v.defaultCharacterWidth + (parseFloat(getComputedStyle(v.contentDOM.querySelector('.cm-line') ?? v.contentDOM).paddingLeft) || 6)
@@ -143,7 +152,7 @@ const ruler = ViewPlugin.fromClass(class {
     this.el.style.height = Math.max(v.contentDOM.offsetHeight, v.scrollDOM.clientHeight) + 'px'
   }
   update() { requestAnimationFrame(() => this.place()) }
-  destroy() { this.el.remove() }
+  destroy() { this.ro.disconnect(); this.el.remove() }
 })
 
 let editor: EditorView
@@ -770,18 +779,24 @@ async function convertPasted() {
   S.bar = null
   renderBar()
   if (conv.notes?.length) await ask('Converted from lavaan', '', [['ok', 'OK', true]], `<ul>${conv.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`)
+  editor.focus()
 }
 
 async function lavaanDialog() {
   const html = `<textarea id="lv" spellcheck="false" placeholder="f =~ y1 + y2 + y3&#10;f ~ x"></textarea>`
   const r = await ask('Convert a lavaan model', 'Paste the model from R. Ninety writes the Mplus MODEL syntax at the cursor.', [['convert', 'Convert', true], ['cancel', 'Cancel']], html)
   const text = (document.getElementById('lv-last') as HTMLTextAreaElement | null)?.value ?? lastDialogValue
-  if (r !== 'convert' || !text.trim()) return
+  if (r !== 'convert' || !text.trim()) return editor.focus()
   const hasModel = /^\s*MODEL\s*:/im.test(editor.state.doc.toString())
   const conv = await api.lavaan(text, !hasModel)
-  const pos = editor.state.selection.main.head
-  editor.dispatch({ changes: { from: pos, insert: conv.text } })
+  // The model goes on lines of its own, below the line with the cursor.
+  const line = editor.state.doc.lineAt(editor.state.selection.main.head)
+  const blank = line.text.trim() === ''
+  const pos = blank ? line.from : line.to
+  const insert = (blank ? '' : '\n') + conv.text.replace(/\n+$/, '')
+  editor.dispatch({ changes: { from: pos, to: blank ? line.to : pos, insert }, selection: { anchor: pos + insert.length } })
   if (conv.notes?.length) await ask('Converted from lavaan', '', [['ok', 'OK', true]], `<ul>${conv.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`)
+  editor.focus()
 }
 
 // ---------- small UI pieces ----------
@@ -796,7 +811,11 @@ function ask(title: string, body: string, buttons: [string, string, boolean?][],
     const ta = dlg.querySelector('textarea')
     if (ta) ta.focus()
     dlg.querySelectorAll<HTMLElement>('[data-k]').forEach((b) => (b.onclick = () => { lastDialogValue = ta?.value ?? ''; dlg.close(b.dataset.k) }))
-    dlg.addEventListener('close', () => { resolve(dlg.returnValue); dlg.remove() })
+    dlg.addEventListener('close', () => {
+      resolve(dlg.returnValue)
+      dlg.remove()
+      setTimeout(() => { if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('input, textarea, .cm-editor')) editor?.focus() }, 0)
+    })
   })
 }
 

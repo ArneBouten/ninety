@@ -64,3 +64,20 @@ func TestGroupValues(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestCallOptions(t *testing.T) {
+	src := "model <- '\n  f =~ y1 + y2 + y3\n'\nfit <- cfa(model, data = d, ordered = c(\"y1\", \"y2\", \"y3\"), estimator = \"wlsmv\", std.lv = TRUE)"
+	r := Convert(src)
+	if got := r.Text(false); !strings.Contains(got, "f BY y1 y2 y3;") {
+		t.Errorf("model: %s", got)
+	}
+	all := strings.Join(r.Notes, "\n")
+	for _, want := range []string{"CATEGORICAL = y1 y2 y3;", "ESTIMATOR = WLSMV;", "std.lv"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in notes:\n%s", want, all)
+		}
+	}
+	if n := Convert("model <- '\n  f =~ y1 + y2 + y3\n'").Notes; len(n) != 0 {
+		t.Errorf("notes without a call: %v", n)
+	}
+}
