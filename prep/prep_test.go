@@ -71,7 +71,7 @@ func TestSavShortInput(t *testing.T) {
 		t.Fatalf("problems %+v questions %+v", r.Problems, r.Questions)
 	}
 	full := r.Full
-	has(t, full, `(?m)^DATA: FILE = plain\.dat;`)
+	has(t, full, `(?m)^DATA: FILE = \.ninety[\\/]plain\.dat;`)
 	has(t, full, `NAMES = id teachsup autf1 edadanos big;`)
 	has(t, full, `MISSING = \.;`)
 	has(t, full, `USEVARIABLES = teachsup autf1 edadanos;`)
@@ -207,7 +207,7 @@ func TestDatFileGoesAsItIs(t *testing.T) {
 	if r.Errors() > 0 {
 		t.Fatalf("%+v", r.Problems)
 	}
-	has(t, r.Full, regexp.QuoteMeta(`FILE = "`+filepath.Join("..", "my data", "d.dat")+`"`))
+	has(t, r.Full, `FILE = my data/d.dat;`)
 	noLongLines(t, r.Full)
 }
 

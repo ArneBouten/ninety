@@ -89,7 +89,7 @@ func TestMplusCSVAfterAnswer(t *testing.T) {
 
 func TestMplusXlsx(t *testing.T) {
 	dir := setup(t, "book.xlsx")
-	r := prepare(t, dir, "m.inp", "DATA: FILE = book.xlsx;\nMODEL: score ON flag;\n")
+	r := prepare(t, dir, "m.inp", "DATA: FILE = book.xlsx;\nANALYSIS: TYPE = BASIC;\n")
 	out := runMplus(t, r)
 	clean(t, out)
 	observations(t, out)

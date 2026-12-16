@@ -159,9 +159,9 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 	info := tidy.Inspect(src)
 	text := src
 	nd := filepath.Join(dir, Dir)
-	outDir := nd
+	outDir, runDir := nd, dir
 	if o.export != "" {
-		outDir = o.export
+		outDir, runDir = o.export, o.export
 	}
 
 	if info.DataFile != "" {
@@ -190,14 +190,9 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 					return "", err
 				}
 				text = replaceFile(text, info, filepath.Base(dp))
-			} else {
-				// Relative to the .ninety folder, so accented folder names never reach Mplus.
-				ref := dp
-				if rel, err := filepath.Rel(nd, dp); err == nil {
-					ref = rel
-				}
-				text = replaceFile(text, info, quotePath(ref))
 			}
+			// Otherwise FILE stays as written: Mplus runs in the input's folder, and
+			// reads relative paths from there.
 			if o.dataOnly {
 				return text, nil
 			}
@@ -207,7 +202,7 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 	}
 
 	// Tidy: USEVARIABLES, 90 characters, checks.
-	tr := tidy.Tidy(text, tidy.Options{Dir: outDir, ReadHead: readHead})
+	tr := tidy.Tidy(text, tidy.Options{Dir: runDir, ReadHead: readHead})
 	text = marker.ReplaceAllString(tr.Text, "")
 	userLines := strings.Count(src, "\n") + 1
 	for _, p := range tr.Problems {
@@ -281,7 +276,12 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 	}
 
 	datName := strings.TrimSuffix(di.Name, filepath.Ext(di.Name)) + ".dat"
-	text = replaceFile(text, info, datName)
+	// Mplus runs in the input's folder and reads FILE relative to it.
+	fileRef := filepath.Join(Dir, datName)
+	if o.export != "" {
+		fileRef = datName
+	}
+	text = replaceFile(text, info, fileRef)
 	text = mapNames(text, c.Vars)
 	if !info.HasNames {
 		text = insertNames(text, cols)
