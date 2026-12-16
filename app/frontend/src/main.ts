@@ -46,6 +46,8 @@ const S = {
 }
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T
+// Messages from Go arrive as 'RuntimeError: …'; the prefix means nothing to the user.
+const errText = (e: unknown) => String((e as { message?: string })?.message ?? e).replace(/^(RuntimeError|Error):\s*/, '')
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p
 const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')))
@@ -231,7 +233,7 @@ async function openPath(path: string) {
     else S.docs.push(d)
     activate(d.id)
     loadData(d)
-  } catch (e) { toast(String(e)) }
+  } catch (e) { toast(errText(e)) }
 }
 
 function newDoc() {
@@ -286,7 +288,7 @@ async function save(d = cur(), as = false): Promise<boolean> {
   const text = d.state.doc.toString()
   try {
     await api.saveDoc(p, text)
-  } catch (e) { toast(String(e)); return false }
+  } catch (e) { toast(errText(e)); return false }
   const moved = p !== d.path
   d.path = p
   d.name = base(p)
@@ -307,7 +309,7 @@ async function loadData(d: Doc) {
   if (!d.path) { d.data = null; renderVars(); return }
   try {
     d.data = await api.data(d.path, text)
-  } catch (e) { d.data = { path: '', name: '', rows: 0, vars: null, converted: false, error: String(e) } }
+  } catch (e) { d.data = { path: '', name: '', rows: 0, vars: null, converted: false, error: errText(e) } }
   if (d.id === S.active) { renderVars(); markUsed(d) }
 }
 
@@ -514,8 +516,15 @@ function renderBar() {
       <div class="msg"><div><b>${fmtNum(b.q.code)}</b> appears in ${b.q.rows} row${b.q.rows === 1 ? '' : 's'} of ${vars}. Is it a missing-data code?</div></div>
       <button class="btn p" data-act="answer-missing">Missing</button><button class="btn" data-act="answer-value">A real value</button></div>`
   } else if (b.kind === 'problems') {
+    // The same message on several lines is shown once, with its line numbers.
+    const groups: { msg: string; lines: number[] }[] = []
+    for (const p of b.problems) {
+      const g = groups.find((x) => x.msg === p.msg)
+      if (g) { if (p.line) g.lines.push(p.line) } else groups.push({ msg: p.msg, lines: p.line ? [p.line] : [] })
+    }
+    const where = (ls: number[]) => ls.length ? `<span class="ln">${ls.length === 1 ? 'Line' : 'Lines'} ${ls.slice(0, 6).join(', ')}${ls.length > 6 ? '…' : ''}</span>` : ''
     el.innerHTML = `<div class="ask err">${icon('warning', 'regular', 'i l')}
-      <div class="msg">${b.problems.slice(0, 4).map((p) => p.line ? `<button data-line="${p.line}">${fmtMsg(p.msg)}</button>` : `<div>${fmtMsg(p.msg)}</div>`).join('')}${b.problems.length > 4 ? `<div>${b.problems.length - 4} more</div>` : ''}</div>
+      <div class="msg">${groups.slice(0, 4).map((g) => g.lines.length ? `<button data-line="${g.lines[0]}">${where(g.lines)}${fmtMsg(g.msg)}</button>` : `<div>${fmtMsg(g.msg)}</div>`).join('')}${groups.length > 4 ? `<div>${groups.length - 4} more</div>` : ''}</div>
       <button class="btn" data-act="run-anyway">Run anyway</button><button class="btn" data-act="dismiss">Close</button></div>`
     el.querySelectorAll<HTMLElement>('[data-line]').forEach((x) => (x.onclick = () => goLine(+x.dataset.line!)))
   } else if (b.kind === 'lavaan') {
@@ -671,8 +680,8 @@ async function act(a: string, el?: HTMLElement) {
       S.bar = null
       return run()
     }
-    case 'plots': return d?.plots && api.openPlots(d.outPath, S.init.mplus).catch((e) => toast(String(e)))
-    case 'diagram': return d?.out && api.openDiagram(d.outPath, S.init.mplus).catch((e) => toast(String(e)))
+    case 'plots': return d?.plots && api.openPlots(d.outPath, S.init.mplus).catch((e) => toast(errText(e)))
+    case 'diagram': return d?.out && api.openDiagram(d.outPath, S.init.mplus).catch((e) => toast(errText(e)))
     case 'export': return exportMenu(el ?? $('[data-act=export]'))
     case 'mplus-location': {
       S.init = { ...S.init, ...(await api.chooseMplus()) }
@@ -748,7 +757,7 @@ function exportMenu(anchor: HTMLElement) {
     try {
       const dir = await api.exportDoc(d.path, editor.state.doc.toString(), b.dataset.x === '1')
       toast(`Exported to ${base(dir)}`, ['Show', () => api.reveal(dir)])
-    } catch (e) { toast(String(e)) }
+    } catch (e) { toast(errText(e)) }
   }))
   setTimeout(() => document.addEventListener('mousedown', outside, { once: true }), 0)
   function outside(e: MouseEvent) { if (!pop.contains(e.target as Node)) closePop() }
