@@ -316,3 +316,37 @@ func TestMixtureNeedsUsev(t *testing.T) {
 		t.Fatalf("%+v", r.Problems)
 	}
 }
+
+func TestProblemLineAfterInsertedNames(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "d.csv"), []byte("y1,y2,y3,y4,x\n1,2,3,4,5\n2,3,4,5,6\n3,4,5,6,8\n"), 0o644)
+	src := "DATA: FILE = d.csv;\nMODEL: f BY y1-y4;\nOUTPUT: STDYX;\n\n  f ON x;\n"
+	res, err := Prepare(filepath.Join(dir, "m.inp"), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p.Msg, "not under OUTPUT") {
+			if p.Line != 5 {
+				t.Errorf("line %d, want 5", p.Line)
+			}
+			return
+		}
+	}
+	t.Errorf("no problem reported: %+v", res.Problems)
+}
+
+func TestSyntaxWithDataProblem(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "d.csv"), []byte("y1,y2,y3,grp\n1,2,3,a\n2,3,4,b\n3,4,6,a\n"), 0o644)
+	src := "DATA: FILE = d.csv;\nVARIABLE: USEVARIABLES = y1-y3 grp;\nMODEL: f BY y1-y3\n  f ON grp;\n"
+	res, _ := Prepare(filepath.Join(dir, "m.inp"), src)
+	var text, semi bool
+	for _, p := range res.Problems {
+		text = text || strings.Contains(p.Msg, "holds text")
+		semi = semi || strings.HasPrefix(p.Msg, "Missing semicolon") && p.Line == 3
+	}
+	if !text || !semi {
+		t.Errorf("want both problems: %+v", res.Problems)
+	}
+}

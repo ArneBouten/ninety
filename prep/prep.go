@@ -186,7 +186,12 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 		}
 		if data.Convertible(dp) {
 			text = convertAndFill(res, di, nd, outDir, dir, text, info, o)
-			if o.dataOnly || res.Errors() > 0 {
+			if o.dataOnly {
+				return text, nil
+			}
+			if res.Errors() > 0 {
+				// Show the syntax mistakes too, so one run reports everything to fix.
+				syntaxProblems(res, src)
 				return text, nil
 			}
 		} else {
@@ -211,10 +216,9 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 	// Tidy: USEVARIABLES, 90 characters, checks.
 	tr := tidy.Tidy(text, tidy.Options{Dir: runDir, ReadHead: readHead})
 	text = marker.ReplaceAllString(tr.Text, "")
-	userLines := strings.Count(src, "\n") + 1
 	for _, p := range tr.Problems {
 		line := 0
-		if p.Line > 0 && p.Line <= userLines {
+		if p.Line > 0 {
 			line = findLine(src, tr.Text, p.Line)
 		}
 		res.Problems = append(res.Problems, Problem{p.Level.String(), line, p.Msg})
@@ -230,6 +234,17 @@ func build(res *Result, dir, src string, o buildOpts) (string, error) {
 		}
 	}
 	return text, nil
+}
+
+// syntaxProblems adds the mistakes in the input itself (semicolons, line length,
+// statements under the wrong command) when the data problems stop the full check.
+func syntaxProblems(res *Result, src string) {
+	tr := tidy.Tidy(src, tidy.Options{})
+	for _, p := range tr.Problems {
+		if p.Level == tidy.Error && (strings.HasPrefix(p.Msg, "Missing semicolon") || strings.HasPrefix(p.Msg, "Line is") || strings.Contains(p.Msg, "belong under MODEL")) {
+			res.Problems = append(res.Problems, Problem{"error", findLine(src, tr.Text, p.Line), p.Msg})
+		}
+	}
 }
 
 // findLine maps a line of the built text back to the user's input by its content.

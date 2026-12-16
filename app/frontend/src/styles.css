@@ -182,10 +182,11 @@ svg.i.l { width: 20px; height: 20px }
 
 /* ---- variables ---- */
 .src { padding: 10px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px }
-.src .file { display: flex; align-items: center; gap: 8px; color: var(--ink) }
-.src .file b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.src .file .n { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums }
-.src .file button { color: var(--faint); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px }
+.src .file { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--ink) }
+.src .file b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.src .file .n { margin-left: auto; flex: none; color: var(--faint); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums }
+.src .file button { flex: none; color: var(--faint); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px }
+.src .file > svg { flex: none }
 .src .file button:hover { background: var(--hover); color: var(--ink) }
 .search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--faint) }
 .search input { flex: 1; border: 0; background: none; font: 12.5px var(--ui); color: var(--ink); outline: none }

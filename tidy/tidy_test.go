@@ -273,7 +273,7 @@ func TestMisplacedModel(t *testing.T) {
 	r := Tidy(src, Options{})
 	found := false
 	for _, p := range r.Problems {
-		if strings.Contains(p.Msg, "under OUTPUT") {
+		if strings.Contains(p.Msg, "not under OUTPUT") {
 			found = true
 		}
 	}

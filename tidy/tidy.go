@@ -611,7 +611,7 @@ func (r *Result) checkMisplacedModel(d *doc) {
 		}
 		for _, st := range sec.stmts {
 			if modelVerb.MatchString(st.text()) {
-				r.add(Error, st.firstLine()+1, "This line is a MODEL statement, but it is under %s. Move it up into MODEL.", sec.name)
+				r.add(Error, st.firstLine()+1, "MODEL statements belong under MODEL, not under %s.", sec.name)
 			}
 		}
 	}

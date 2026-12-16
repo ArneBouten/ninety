@@ -19,16 +19,25 @@ func Export(path, src string, onlyUsed bool) (string, error) {
 	dir := filepath.Dir(abs)
 	base := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
 	out := filepath.Join(dir, base+" export")
+	_, statErr := os.Stat(out)
+	created := os.IsNotExist(statErr)
 	if err := os.MkdirAll(out, 0o755); err != nil {
+		return "", err
+	}
+	// A failed export leaves no half-made folder behind.
+	fail := func(err error) (string, error) {
+		if created {
+			os.RemoveAll(out)
+		}
 		return "", err
 	}
 	res := &Result{Input: abs}
 	text, err := build(res, dir, src, buildOpts{export: out, subset: onlyUsed})
 	if err != nil {
-		return "", err
+		return fail(err)
 	}
 	if res.Errors() > 0 {
-		return "", fmt.Errorf("%s", res.Problems[0].Msg)
+		return fail(fmt.Errorf("%s", res.Problems[0].Msg))
 	}
 	if err := writeInput(filepath.Join(out, base+".inp"), text); err != nil {
 		return "", err
