@@ -123,7 +123,10 @@ const acronyms = ['CFI', 'TLI', 'RMSEA', 'SRMR', 'WRMR', 'IRT', 'STDYX', 'STDY',
 export function pretty(h: string): string {
   const t = h.replace(/:$/, '').trim()
   if (keep.has(t)) return keep.get(t)!
-  for (const [re, label] of short) if (re.test(t)) return t.replace(re, label).replace(/^(Equality tests of )(\S+).*$/, (_m, a, b) => a + b.toLowerCase())
+  for (const [re, label] of short) {
+    const m = t.match(re)
+    if (m) return label.replace('$1', (m[1] ?? '').toLowerCase())
+  }
   const tech = t.match(/^TECHNICAL (\d+) OUTPUT$/)
   if (tech) return `TECH${tech[1]}`
   if (!capsHeading.test(t)) return t.replace(/\s{2,}.*$/, '')
