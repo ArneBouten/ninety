@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -31,10 +32,12 @@ type result struct {
 func main() {
 	exDir := flag.String("examples", os.Getenv("NINETY_EXAMPLES"), "folder with the examples")
 	mplus := flag.String("mplus", `C:\Program Files\Mplus\Mplus.exe`, "Mplus program")
-	only := flag.String("only", "", "run only examples whose name contains this")
+	only := flag.String("only", "", "run only these examples, comma-separated (ex9.20,ex11.1)")
+	limit := flag.Duration("timeout", 3*time.Minute, "longest one Mplus run may take")
 	jobs := flag.Int("jobs", 6, "examples run at the same time")
 	work := flag.String("work", filepath.Join(os.TempDir(), "ninety-ugcheck"), "work folder")
 	flag.Parse()
+	runLimit = *limit
 
 	mcs, _ := filepath.Glob(filepath.Join(*exDir, "*mcex*.inp"))
 	sort.Strings(mcs)
@@ -44,7 +47,7 @@ func main() {
 	var wg sync.WaitGroup
 	for _, mc := range mcs {
 		name := strings.TrimSuffix(regexp.MustCompile(`mcex(.*)\.inp$`).FindStringSubmatch(filepath.Base(mc))[1], "")
-		if *only != "" && !strings.Contains("ex"+name, *only) {
+		if *only != "" && !slices.Contains(strings.Split(*only, ","), "ex"+name) {
 			continue
 		}
 		ex := filepath.Join(*exDir, "User's_Guide_Examples_ex"+name+".inp")
@@ -244,6 +247,8 @@ func toCSV(datPath, csvPath string, names []string, miss string) error {
 	return os.WriteFile(csvPath, []byte(b.String()), 0o644)
 }
 
+var runLimit = 3 * time.Minute
+
 func runMplus(exe, dir, inp, out string) {
 	cmd := exec.Command(exe, inp, out)
 	cmd.Dir = dir
@@ -251,7 +256,7 @@ func runMplus(exe, dir, inp, out string) {
 	go func() { cmd.Run(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(3 * time.Minute):
+	case <-time.After(runLimit):
 		if cmd.Process != nil {
 			cmd.Process.Kill()
 		}
