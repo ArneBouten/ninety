@@ -49,6 +49,7 @@ type Init struct {
 	StartFile string   `json:"startFile"`
 	FontSize  int      `json:"fontSize"`
 	Layout    Layout   `json:"layout"`
+	AutoRun   bool     `json:"autoRun"` // NINETY_AUTORUN=1: run the start file once (smoke tests)
 }
 
 func (s *Service) Init() Init {
@@ -59,7 +60,8 @@ func (s *Service) Init() Init {
 	}
 	s.ready = true
 	return Init{Version: version, Platform: platform(), Mplus: mp, MplusName: mplusName(mp),
-		Recent: existing(st.Recent), StartFile: s.startFile, FontSize: st.FontSize, Layout: st.Layout}
+		Recent: existing(st.Recent), StartFile: s.startFile, FontSize: st.FontSize, Layout: st.Layout,
+		AutoRun: os.Getenv("NINETY_AUTORUN") == "1"}
 }
 
 // SetDirty tells the app whether there are unsaved changes, for the close check.

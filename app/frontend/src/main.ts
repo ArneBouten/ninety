@@ -878,6 +878,7 @@ async function boot() {
   if (!S.native) browserKeys()
   if (S.init.startFile) await openPath(S.init.startFile)
   render()
+  if (S.init.autoRun && cur()) setTimeout(() => run(), 600)
   if (!S.native && new URLSearchParams(location.search).get('second')) openPath(S.init.startFile.replace('cfa', 'sem'))
   if (!S.native && new URLSearchParams(location.search).get('question')) run()
 }

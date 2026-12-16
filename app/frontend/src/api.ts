@@ -2,7 +2,7 @@
 import type { VarInfo } from './mplus'
 
 export type Layout = { files: boolean; vars: boolean; output: boolean; filesW: number; varsW: number; outputPct: number }
-export type Init = { version: string; platform: string; mplus: string; mplusName: string; recent: string[]; startFile: string; fontSize: number; layout: Layout }
+export type Init = { version: string; platform: string; mplus: string; mplusName: string; recent: string[]; startFile: string; fontSize: number; layout: Layout; autoRun?: boolean }
 export type Doc = { path: string; text: string; outPath: string; out: string; outTime: number; plots: boolean }
 export type Entry = { name: string; path: string; kind: 'inp' | 'out' | 'data' | 'dir' }
 export type DataInfo = { path: string; name: string; rows: number; vars: VarInfo[] | null; converted: boolean; notes?: string[]; error?: string }
