@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -917,13 +918,13 @@ func readHead(path string) ([]byte, error) {
 	return b[:n], nil
 }
 
-// writeInput saves the full input with CRLF line ends, in Windows-1252 when it has
-// accented letters, since that is what Mplus reads.
+// writeInput saves the full input with CRLF line ends. On Windows, input with accented
+// letters is written in Windows-1252, since that is what Mplus reads there.
 func writeInput(path, text string) error {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\n", "\r\n")
 	b := []byte(text)
-	if !isASCII(b) && utf8.Valid(b) {
+	if runtime.GOOS == "windows" && !isASCII(b) && utf8.Valid(b) {
 		if enc, err := charmap.Windows1252.NewEncoder().Bytes(b); err == nil {
 			b = enc
 		}
