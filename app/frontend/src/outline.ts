@@ -70,6 +70,11 @@ const tips: [RegExp, string][] = [
   [/^Group /, 'Results for this group.'],
   [/^Categorical Latent Variables/, 'The means of the latent class variable, as logits, and its regressions on covariates.'],
   [/^New\/Additional Parameters/, 'Parameters defined with NEW in MODEL CONSTRAINT, such as an indirect effect.'],
+  [/^RESULTS FOR BASIC ANALYSIS/, 'Sample statistics for TYPE = BASIC, without a model. Useful to check the data before modeling.'],
+  [/^RESULTS FOR CLASS/, 'Results for this latent class.'],
+  [/TRANSITION PROBABILITY ODDS/, 'The transition probabilities expressed as odds and odds ratios.'],
+  [/^DESCRIPTIVE STATISTICS FOR DATA MISSING/, 'Descriptive statistics of the variables used to model the missing data.'],
+  [/^LOGRANK OUTPUT/, 'The logrank test, comparing the survival curves of the classes or groups.'],
   [/^\*\*\* ERROR/, 'Mplus stopped. The message says what went wrong and, often, on which line of the input.'],
   [/^\*\*\* WARNING/, 'Mplus ran, but something deserves a look. Some warnings are routine, others mean the results can’t be trusted.'],
 ]
@@ -77,18 +82,48 @@ const tips: [RegExp, string][] = [
 export const tipFor = (heading: string) => tips.find(([re]) => re.test(heading))?.[1] ?? ''
 
 // Lines that look like headings but are not.
-const notHeading = /^(MUTHEN & MUTHEN|MINIMUM ROTATION|THE BEST LOGLIKELIHOOD|MODEL RESULTS USE|EVALUATED AT|INPUT READING TERMINATED|THE MODEL ESTIMATION TERMINATED|BASED ON|MODINDICES)/
+const notHeading = /^(MUTHEN & MUTHEN|VARIABLE SET|CORRELATIONS AND MEAN SQUARE ERROR|LATENT CLASS MEMBERSHIP$|MINIMUM ROTATION|THE BEST LOGLIKELIHOOD|MODEL RESULTS USE|EVALUATED AT|INPUT READING TERMINATED|THE MODEL ESTIMATION TERMINATED|BASED ON|MODINDICES)/
 const capsHeading = /^[A-Z][A-Z0-9 ,\-/()&.:']{3,}$/
 const fitSub = /^(Chi-Square Test of Model Fit( for the Baseline Model)?|RMSEA \(|CFI\/TLI$|SRMR \(|WRMR \(|Information Criteria$|Loglikelihood$|Bayesian Posterior Predictive Checking)/
 const resultSub = /^(Within Level|Between( \S+)? Level|Latent Class( Pattern)? [\w#]+$|Group \S+$|Categorical Latent Variables$|New\/Additional Parameters$|STDYX Standardization|STDY Standardization|STD Standardization|Average Latent Class Probabilities|Classification Quality)/
 
 const keep = new Map([['R-SQUARE', 'R-square'], ['CFI/TLI', 'CFI/TLI']])
+// Shorter names for long headings; the explanation gives the rest.
+const short: [RegExp, string][] = [
+  [/^RANDOM STARTS RESULTS/, 'Random starts'],
+  [/^FINAL CLASS COUNTS AND PROPORTIONS FOR THE LATENT CLASSES/, 'Class counts'],
+  [/^FINAL CLASS COUNTS AND PROPORTIONS FOR EACH LATENT CLASS VARIABLE/, 'Class counts per variable'],
+  [/^FINAL CLASS COUNTS AND PROPORTIONS FOR THE LATENT CLASS PATTERNS/, 'Class pattern counts'],
+  [/^LATENT CLASS INDICATOR MEANS AND PROBABILITIES/, 'Indicator means per class'],
+  [/^LATENT CLASS INDICATOR ODDS RATIOS/, 'Indicator odds ratios'],
+  [/^LOGISTIC REGRESSION ODDS RATIO RESULTS/, 'Odds ratios'],
+  [/^ALTERNATIVE PARAMETERIZATIONS/, 'Alternative parameterizations'],
+  [/^EQUALITY TESTS OF (\S+) ACROSS THE LATENT CLASSES/, 'Equality tests of $1'],
+  [/^UNIVARIATE PROPORTIONS AND COUNTS/, 'Category proportions'],
+  [/^COUNT PROPORTION OF ZERO/, 'Count proportions'],
+  [/^LATENT TRANSITION PROBABILITIES/, 'Transition probabilities'],
+  [/^TOTAL, TOTAL INDIRECT/, 'Indirect effects'],
+  [/^CLASSIFICATION OF INDIVIDUALS/, 'Most likely class'],
+  [/^RMSEA/, 'RMSEA'],
+  [/^SRMR/, 'SRMR'],
+  [/^WRMR/, 'WRMR'],
+  [/^Chi-Square Test of Model Fit for the Baseline Model/, 'Chi-square, baseline model'],
+  [/^Chi-Square Test of Model Fit$/, 'Chi-square test'],
+  [/^Average Latent Class Probabilities/, 'Average class probabilities'],
+  [/^Bayesian Posterior Predictive Checking/, 'Posterior predictive check'],
+]
+const basedOn: [RegExp, string][] = [
+  [/ESTIMATED MODEL/, 'estimated model'],
+  [/POSTERIOR PROBABILITIES/, 'posterior probabilities'],
+  [/MOST LIKELY/, 'most likely class'],
+]
 const acronyms = ['CFI', 'TLI', 'RMSEA', 'SRMR', 'WRMR', 'IRT', 'STDYX', 'STDY', 'STD', 'AIC', 'BIC', 'MODEL INDIRECT', 'SAVEDATA', 'EPC']
 
 // pretty turns MODEL FIT INFORMATION into Model fit information, keeping acronyms.
 export function pretty(h: string): string {
   const t = h.replace(/:$/, '').trim()
   if (keep.has(t)) return keep.get(t)!
+  for (const [re, label] of short) if (re.test(t)) return t.replace(re, label).replace(/^(Equality tests of )(\S+).*$/, (_m, a, b) => a + b.toLowerCase())
   const tech = t.match(/^TECHNICAL (\d+) OUTPUT$/)
   if (tech) return `TECH${tech[1]}`
   if (!capsHeading.test(t)) return t.replace(/\s{2,}.*$/, '')
@@ -126,7 +161,12 @@ export function outline(out: string): Item[] {
     seen.set(norm, n)
     if (n > 6) continue
     if (level === 1) parent = t
-    items.push({ line: i + 1, label: pretty(t), level, tip: tipFor(t) })
+    let label = pretty(t)
+    // FINAL CLASS COUNTS ... is followed by BASED ON ..., which tells the three tables apart.
+    const next = lines.slice(i + 1, i + 3).map((x) => x.trim()).find((x) => x)
+    const b = next && /^BASED ON/.test(next) ? basedOn.find(([re]) => re.test(next)) : undefined
+    if (b) label += ` (${b[1]})`
+    items.push({ line: i + 1, label, level, tip: tipFor(t) })
   }
   return items
 }
