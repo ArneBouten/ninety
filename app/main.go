@@ -34,6 +34,7 @@ func main() {
 		Services:         []application.Service{application.NewService(svc)},
 		Assets:           application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:              application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Windows:          windowsOptions(),
 		FileAssociations: []string{".inp"},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.arnebouten.ninety",
@@ -170,4 +171,17 @@ func buildMenu(app *application.App, s *Service) *application.Menu {
 	help.AddSeparator()
 	help.Add("About Ninety").OnClick(send("about"))
 	return m
+}
+
+// windowsOptions keeps the WebView's cache in Ninety's own folder. NINETY_DEBUG_PORT
+// opens the WebView to the interface tests.
+func windowsOptions() application.WindowsOptions {
+	o := application.WindowsOptions{}
+	if dir, err := os.UserCacheDir(); err == nil {
+		o.WebviewUserDataPath = filepath.Join(dir, "Ninety", "WebView")
+	}
+	if p := os.Getenv("NINETY_DEBUG_PORT"); p != "" {
+		o.AdditionalBrowserArgs = []string{"--remote-debugging-port=" + p}
+	}
+	return o
 }
