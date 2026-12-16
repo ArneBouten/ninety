@@ -3,4 +3,5 @@
 *.syso binary
 *.exe binary
 *.zip binary
-*.wasm binarydata/testdata/** -text
+*.wasm binary
+data/testdata/** -text

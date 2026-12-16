@@ -88,11 +88,16 @@ func TestMplusCSVAfterAnswer(t *testing.T) {
 }
 
 func TestMplusXlsx(t *testing.T) {
-	dir := setup(t, "book.xlsx")
-	r := prepare(t, dir, "m.inp", "DATA: FILE = book.xlsx;\nANALYSIS: TYPE = BASIC;\n")
+	dir := setup(t, "scores.xlsx")
+	r := prepare(t, dir, "m.inp", "DATA: FILE = scores.xlsx;\nMODEL: Puntutot ON Grupo;\n")
+	if r.Errors() > 0 {
+		t.Fatalf("%+v", r.Problems)
+	}
 	out := runMplus(t, r)
 	clean(t, out)
-	observations(t, out)
+	if n := observations(t, out); n != "36" {
+		t.Errorf("%s observations, want 36 (4 rows have NA)", n)
+	}
 }
 
 func TestMplusLongPathsAndAccents(t *testing.T) {
