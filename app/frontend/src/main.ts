@@ -865,7 +865,7 @@ async function boot() {
   S.fontSize = S.init.fontSize || 13
   if (S.init.layout && S.init.layout.varsW) S.layout = { ...S.layout, ...S.init.layout }
   document.documentElement.style.setProperty('--fs', S.fontSize + 'px')
-  const theme = new URLSearchParams(location.search).get('theme')
+  const theme = new URLSearchParams(location.search).get('theme') || S.init.theme
   if (theme) document.documentElement.dataset.theme = theme
   shell()
   makeEditors()

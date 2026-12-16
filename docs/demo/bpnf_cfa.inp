@@ -1,0 +1,11 @@
+TITLE: Need frustration in PE, three-factor CFA
+DATA: FILE = bpnf_wave1.sav;
+
+ANALYSIS: ESTIMATOR = MLR;
+
+MODEL: autfrus BY autf1-autf4;
+  comfrus BY comf1-comf4;
+  relfrus BY relf1-relf4;
+  ! Items from the need frustration scale, Spanish PE version, wave 1 collected in October 2026
+
+OUTPUT: STDYX;
