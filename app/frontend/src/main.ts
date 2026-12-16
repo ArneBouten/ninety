@@ -298,7 +298,7 @@ async function loadData(d: Doc) {
   try {
     d.data = await api.data(d.path, text)
   } catch (e) { d.data = { path: '', name: '', rows: 0, vars: null, converted: false, error: String(e) } }
-  if (d.id === S.active) renderVars()
+  if (d.id === S.active) { renderVars(); markUsed(d) }
 }
 
 let dataTimer = 0

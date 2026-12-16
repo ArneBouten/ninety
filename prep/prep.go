@@ -98,9 +98,10 @@ type cached struct {
 	Suspects []data.Suspect     `json:"suspects,omitempty"`
 	HasNaN   map[string]bool    `json:"hasNaN,omitempty"`
 	DupIDs   map[string]float64 `json:"dupIDs,omitempty"`
+	Variance map[string]float64 `json:"variance,omitempty"`
 }
 
-const cacheVersion = 4
+const cacheVersion = 5
 
 // Prepare builds the full input for the input at path whose current text is src.
 // It writes the full input and, when needed, the converted data into the .ninety folder.
@@ -315,6 +316,16 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 				fmt.Sprintf("%s is the IDVARIABLE but has the same value twice (%s) in %s.", m[1], codeKey(x), di.Name)})
 		}
 	}
+	// Mplus refuses continuous variables with a variance above 1,000,000.
+	notCont := listed(text, cols, `CATEGORICAL|NOMINAL|COUNT|CENSORED|CLUSTER|IDVARIABLE|GROUPING|WEIGHT|AUXILIARY`)
+	for _, n := range used {
+		u := strings.ToUpper(n)
+		if v, ok := c.Variance[u]; ok && v > 1e6 && !notCont[u] {
+			res.Problems = append(res.Problems, Problem{"error", 0, fmt.Sprintf(
+				"%s has a variance of %s, above the 1,000,000 Mplus accepts. Rescale it in DEFINE, for example %s = %s/%s;",
+				n, bigNum(v), n, n, scaleFor(v))})
+		}
+	}
 	// A used column that holds text can't go to Mplus.
 	for _, v := range c.Vars {
 		if v.Text && (usedSet[strings.ToUpper(v.Name)] || mentions(text, v.Name)) {
@@ -504,6 +515,65 @@ func mentions(text, name string) bool {
 	return false
 }
 
+// listed returns the variables named in the given VARIABLE options, ranges expanded
+// against names.
+func listed(text string, names []string, opts string) map[string]bool {
+	out := map[string]bool{}
+	re := regexp.MustCompile(`(?is)\b(?:` + opts + `)\s*(?:=|\bARE\b|\bIS\b)\s*([^;]*)`)
+	pos := map[string]int{}
+	for i, n := range names {
+		pos[strings.ToUpper(n)] = i
+	}
+	for _, m := range re.FindAllStringSubmatch(stripComments(text), -1) {
+		val := regexp.MustCompile(`\([^)]*\)`).ReplaceAllString(m[1], " ")
+		for _, tok := range strings.Fields(val) {
+			if a, b, ok := strings.Cut(tok, "-"); ok {
+				i, okA := pos[strings.ToUpper(a)]
+				j, okB := pos[strings.ToUpper(b)]
+				if okA && okB && i <= j {
+					for k := i; k <= j; k++ {
+						out[strings.ToUpper(names[k])] = true
+					}
+				}
+				continue
+			}
+			out[strings.ToUpper(tok)] = true
+		}
+	}
+	return out
+}
+
+func stripComments(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if k := strings.Index(l, "!"); k >= 0 {
+			lines[i] = l[:k]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// bigNum writes a large number readably: 1.2 million, 3.4 billion.
+func bigNum(x float64) string {
+	switch {
+	case x >= 1e12:
+		return strconv.FormatFloat(x/1e12, 'f', 1, 64) + " trillion"
+	case x >= 1e9:
+		return strconv.FormatFloat(x/1e9, 'f', 1, 64) + " billion"
+	default:
+		return strconv.FormatFloat(x/1e6, 'f', 1, 64) + " million"
+	}
+}
+
+// scaleFor picks a power of ten that brings the variance under 1,000,000.
+func scaleFor(v float64) string {
+	f := 10.0
+	for v/(f*f) > 1e4 {
+		f *= 10
+	}
+	return strconv.FormatFloat(f, 'f', 0, 64)
+}
+
 func codeKey(x float64) string { return strconv.FormatFloat(x, 'g', -1, 64) }
 
 // ---- text edits ----
@@ -617,11 +687,19 @@ func load(path, nd string, answers map[string]string) (*cached, *data.Dataset, e
 			}
 		}
 		if !v.Text {
+			n, sum, sq := 0.0, 0.0, 0.0
 			for _, x := range ds.Column(i) {
 				if math.IsNaN(x) {
 					c.HasNaN[strings.ToUpper(v.Mplus)] = true
-					break
+					continue
 				}
+				n, sum, sq = n+1, sum+x, sq+x*x
+			}
+			if n > 1 {
+				if c.Variance == nil {
+					c.Variance = map[string]float64{}
+				}
+				c.Variance[strings.ToUpper(v.Mplus)] = (sq - sum*sum/n) / (n - 1)
 			}
 		}
 	}

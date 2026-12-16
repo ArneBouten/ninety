@@ -64,6 +64,9 @@ func mplusName(exe string) string {
 		return ""
 	}
 	v := fileVersion(exe)
+	if v == "" {
+		v = fileVersion(filepath.Join(filepath.Dir(exe), "Mpluswin.exe"))
+	}
 	name := "Mplus"
 	if strings.Contains(strings.ToLower(filepath.Base(exe)), "demo") {
 		name = "Mplus Demo"

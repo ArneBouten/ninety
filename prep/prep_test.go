@@ -272,3 +272,17 @@ func TestCRLFAndNoData(t *testing.T) {
 		t.Fatalf("%+v %+v", r.Data, r.Problems)
 	}
 }
+
+func TestHugeVariance(t *testing.T) {
+	dir := setup(t, "plain.sav")
+	r := prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nMODEL: autf1 ON big;\n")
+	if r.Errors() == 0 || !strings.Contains(r.Problems[0].Msg, "big has a variance of") || !strings.Contains(r.Problems[0].Msg, "big = big/") {
+		t.Fatalf("%+v", r.Problems)
+	}
+	r = prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nVARIABLE: CATEGORICAL = big;\nMODEL: autf1 ON big;\n")
+	for _, p := range r.Problems {
+		if strings.Contains(p.Msg, "variance") {
+			t.Fatalf("categorical variable flagged: %+v", p)
+		}
+	}
+}
