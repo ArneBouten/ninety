@@ -563,7 +563,7 @@ function renderToolbar() {
   const has = !!d?.out
   ;($('[data-act=plots]') as HTMLButtonElement).disabled = !d?.plots
   ;($('[data-act=diagram]') as HTMLButtonElement).disabled = !has
-  ;($('[data-act=export]') as HTMLButtonElement).disabled = !d?.path
+  ;($('[data-act=export]') as HTMLButtonElement).disabled = !d?.path || d.outOnly
   ;($('[data-act=save]') as HTMLButtonElement).disabled = !d || d.outOnly
   ;($('[data-act=run]') as HTMLButtonElement).disabled = !d || d.outOnly
   ;($('[data-act=print]') as HTMLButtonElement).disabled = !d
