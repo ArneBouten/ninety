@@ -338,7 +338,9 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 		}
 	}
 	// BETWEEN variables must be the same for everyone in a cluster.
-	if cl := listed(text, cols, `CLUSTER`); len(cl) > 0 {
+	// With several cluster variables (three-level models) only the lowest level, listed
+	// last, is checked; cross-classified models are left alone.
+	if cl := lowestCluster(text); len(cl) > 0 && !regexp.MustCompile(`(?i)CROSSCLASSIFIED`).MatchString(stripComments(text)) {
 		if bw := listed(text, cols, `BETWEEN`); len(bw) > 0 {
 			if ds == nil {
 				ds, _ = readWithAnswers(di.Path, answers)
@@ -551,6 +553,19 @@ func mentions(text, name string) bool {
 		}
 	}
 	return false
+}
+
+// lowestCluster returns the last variable on CLUSTER, the lowest level.
+func lowestCluster(text string) map[string]bool {
+	m := regexp.MustCompile(`(?is)\bCLUSTER\s*(?:=|\bIS\b|\bARE\b)\s*([^;]*)`).FindStringSubmatch(stripComments(text))
+	if m == nil {
+		return nil
+	}
+	f := strings.Fields(m[1])
+	if len(f) == 0 {
+		return nil
+	}
+	return map[string]bool{strings.ToUpper(f[len(f)-1]): true}
 }
 
 // betweenCheck finds BETWEEN variables that vary within a cluster.
