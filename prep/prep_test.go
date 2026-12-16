@@ -311,7 +311,7 @@ func TestMixtureNeedsUsev(t *testing.T) {
 	if r.Errors() == 0 || !strings.Contains(r.Problems[0].Msg, "Add USEVARIABLES: TYPE = MIXTURE") {
 		t.Fatalf("%+v", r.Problems)
 	}
-	r = prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nVARIABLE: USEVARIABLES = autf1 big; CLASSES = c(2);\nANALYSIS: TYPE = MIXTURE;\nMODEL: %OVERALL%\n")
+	r = prepare(t, dir, "m.inp", "DATA: FILE = plain.sav;\nVARIABLE: USEVARIABLES = autf1 edadanos; CLASSES = c(2);\nANALYSIS: TYPE = MIXTURE;\nMODEL: %OVERALL%\n")
 	if r.Errors() > 0 {
 		t.Fatalf("%+v", r.Problems)
 	}
