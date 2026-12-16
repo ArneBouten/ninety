@@ -17,8 +17,6 @@
   --accent: light-dark(#2d5fae, #7fa2e3);
   --accent-strong: light-dark(#2d5fae, #3e6fc2);
   --accent-pale: light-dark(#e8eff9, #1c2740);
-  --rail: light-dark(#2f5ea8, #1d2f52);
-  --rail-ink: #e6eeff;
   --amber: #f0a423;
   --ok: light-dark(#1d7f55, #5cc99a);
   --warn: light-dark(#8a5a00, #f2c063);
@@ -26,6 +24,11 @@
   --err: light-dark(#b42f25, #ff8a80);
   --err-bg: light-dark(#fdeeec, #2c1716);
   --sel: light-dark(#d4e2f7, #263a62);
+  --frame: light-dark(#c8cfdb, #384255);
+  --frame-hover: light-dark(#a9b3c4, #4d5a72);
+  --frame-shadow: light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.3));
+  --tile-bottom: light-dark(#f1f3f7, #1a1f28);
+  --tile-light: light-dark(#ffffff, rgb(255 255 255 / 0.04));
   --shadow: 0 8px 24px -8px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
 
   --syn-cmd: light-dark(#2d5fae, #8db0f0);
@@ -45,6 +48,9 @@
   --t-diag: light-dark(#cdbaf0, #574384);
   --t-export: light-dark(#a3d8dd, #23646b);
   --t-print: light-dark(#d4d9e1, #454c58);
+  --t-lavaan: light-dark(#f3b9a6, #7a3d2a);
+  --t-view: light-dark(#c9d3e2, #3a4558);
+  --t-help: light-dark(#bfd6f2, #2f4f7e);
 
   --ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
@@ -64,40 +70,38 @@ svg.i.s { width: 14px; height: 14px }
 svg.i.l { width: 20px; height: 20px }
 * { scrollbar-width: thin; scrollbar-color: light-dark(#c9cfda, #39414f) transparent }
 
-.app { display: grid; height: 100vh; grid-template-rows: 46px 1fr 24px; grid-template-columns: 44px 1fr }
+.app { display: grid; height: 100vh; grid-template-rows: 46px 1fr 24px; grid-template-columns: 1fr }
 
-/* ---- toolbar ---- */
-.bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 7px; background: var(--panel); border-bottom: 1px solid var(--line) }
-.mark { width: 28px; height: 28px; margin-right: 10px; border-radius: 6px; flex: none }
-.tile { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); position: relative }
+/* ---- toolbar ----
+   Framed square buttons in the order of the Mplus Editor, flatter and calmer. */
+.bar { display: flex; align-items: center; gap: 4px; padding: 0 10px; background: var(--panel-2); border-bottom: 1px solid var(--line) }
+.mark { width: 26px; height: 26px; margin-right: 8px; border-radius: 5px; flex: none }
+.tile { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 4px; color: var(--ink); position: relative;
+  border: 1px solid var(--frame); background: linear-gradient(var(--panel), var(--tile-bottom));
+  box-shadow: 0 1px 0 var(--frame-shadow), inset 0 1px 0 var(--tile-light) }
 .tile svg.i { width: 19px; height: 19px }
 .tile svg path[opacity] { opacity: 1; fill: var(--tint, transparent) }
-.tile:hover:not(:disabled) { background: var(--hover); border-color: light-dark(#cfd5df, #343c4b) }
-.tile:active:not(:disabled) { transform: translateY(1px) }
-.tile:disabled { opacity: .42; cursor: default }
+.tile:hover:not(:disabled) { border-color: var(--frame-hover); background: var(--panel) }
+.tile:active:not(:disabled), .tile[aria-pressed=true] { background: var(--accent-pale); border-color: color-mix(in srgb, var(--accent) 45%, var(--frame)); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08) }
+.tile[aria-pressed=true] { color: var(--accent) }
+.tile:disabled { opacity: .45; cursor: default; box-shadow: none }
 .tile.new { --tint: var(--t-new) } .tile.open { --tint: var(--t-open) } .tile.save { --tint: var(--t-save) }
 .tile.plot { --tint: var(--t-plot) } .tile.diag { --tint: var(--t-diag) } .tile.export { --tint: var(--t-export) } .tile.print { --tint: var(--t-print) }
+.tile.lavaan { --tint: var(--t-lavaan) } .tile.view { --tint: var(--t-view) } .tile.help { --tint: var(--t-help) }
 .tile .dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent) }
-.run { height: 32px; min-width: 78px; justify-content: center; display: inline-flex; align-items: center; gap: 7px; padding: 0 13px 0 10px; border-radius: 5px; background: var(--accent-strong); color: #fff; font-weight: 600; border: 1px solid transparent }
+.run { height: 32px; min-width: 78px; justify-content: center; display: inline-flex; align-items: center; gap: 7px; padding: 0 13px 0 10px; border-radius: 4px; background: linear-gradient(color-mix(in srgb, var(--accent-strong) 88%, #fff), var(--accent-strong)); color: #fff; font-weight: 600; border: 1px solid color-mix(in srgb, var(--accent-strong) 80%, #000); box-shadow: 0 1px 0 var(--frame-shadow), inset 0 1px 0 rgb(255 255 255 / 0.18) }
 .run svg path[opacity] { opacity: .35; fill: #fff }
-.run:hover { filter: brightness(1.08) }
-.run:active { transform: translateY(1px) }
-.run.stop { background: var(--panel); color: var(--err); border-color: var(--line) }
+.run:hover { filter: brightness(1.06) }
+.run:active { transform: translateY(1px); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.2) }
+.run.stop { background: var(--panel); color: var(--err); border-color: var(--frame) }
 .run.stop svg path[opacity] { fill: var(--err); opacity: .18 }
-.sep { width: 1px; height: 22px; background: var(--line); margin: 0 6px }
+.sep { width: 1px; height: 22px; background: var(--frame); margin: 0 6px }
 .grow { flex: 1 }
-.pill { height: 28px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border: 1px solid var(--line); border-radius: 14px; color: var(--soft); font-size: 12px; white-space: nowrap }
-.pill:hover { background: var(--hover) }
+.pill { height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; margin-right: 4px; border: 1px solid var(--frame); border-radius: 4px; background: var(--panel); color: var(--soft); font-size: 12px; white-space: nowrap }
+.pill:hover { border-color: var(--frame-hover) }
 .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok) }
 .pill.missing { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent) }
 .pill.missing i { background: var(--amber) }
-
-/* ---- rail ---- */
-.rail { background: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 }
-.rail button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; color: var(--rail-ink); opacity: .72 }
-.rail button svg.i { width: 19px; height: 19px }
-.rail button:hover { opacity: 1; background: rgb(255 255 255 / 0.1) }
-.rail button.on { opacity: 1; background: rgb(255 255 255 / 0.16) }
 
 /* ---- work area ---- */
 .work { display: flex; overflow: hidden; background: var(--bg) }

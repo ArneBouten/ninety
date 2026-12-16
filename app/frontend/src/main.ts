@@ -72,16 +72,14 @@ function shell() {
       <button class="tile diag" data-act="diagram" title="View diagram (Alt+D)">${icon('graph', 'duotone')}</button>
       <span class="sep"></span>
       <button class="tile export" data-act="export" title="Export for sharing: full input and data that run in plain Mplus (Ctrl+E)">${icon('export', 'duotone')}</button>
+      <button class="tile lavaan" data-act="lavaan" title="Convert a lavaan model to Mplus">${icon('swap', 'duotone')}</button>
       <span class="grow"></span>
+      <button class="tile view" data-act="toggle-files" id="r-files" title="Files (Ctrl+Shift+E)" aria-pressed="false">${icon('folder-simple', 'duotone')}</button>
+      <button class="tile view" data-act="toggle-vars" id="r-vars" title="Variables (Ctrl+Shift+V)" aria-pressed="false">${icon('table', 'duotone')}</button>
+      <span class="sep"></span>
       <button class="pill" data-act="mplus-location" id="mplus"></button>
+      <button class="tile help" data-act="help-guide" title="Mplus User's Guide (F1)">${icon('question', 'duotone')}</button>
     </header>
-    <nav class="rail">
-      <button data-act="toggle-files" id="r-files" title="Files (Ctrl+Shift+E)">${icon('files')}</button>
-      <button data-act="toggle-vars" id="r-vars" title="Variables (Ctrl+Shift+V)">${icon('table')}</button>
-      <span class="grow"></span>
-      <button data-act="lavaan" title="Convert lavaan model">${icon('tree-structure')}</button>
-      <button data-act="help-guide" title="Mplus User's Guide (F1)">${icon('question')}</button>
-    </nav>
     <main class="work">
       <section class="side" id="files"></section>
       <div class="gutter-v" data-split="files"></div>
@@ -103,10 +101,10 @@ function shell() {
     </main>
     <footer class="status" id="status"></footer>
   </div>`
-  // Toolbar, rail and output chips don't take the focus, so typing stays in the editor
+  // Toolbar buttons and output chips don't take the focus, so typing stays in the editor
   // (and Enter doesn't press the last button again).
   document.addEventListener('mousedown', (e) => {
-    if ((e.target as HTMLElement).closest('header.bar button, nav.rail button, #outhead button')) e.preventDefault()
+    if ((e.target as HTMLElement).closest('header.bar button, #outhead button')) e.preventDefault()
   })
   document.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null
@@ -468,8 +466,9 @@ function renderLayout() {
   const start = $('#start')
   start.hidden = hasDoc
   if (!hasDoc) renderStart()
-  $('#r-files').classList.toggle('on', L.files)
-  $('#r-vars').classList.toggle('on', L.vars)
+  $('#r-files').setAttribute('aria-pressed', String(L.files))
+  $('#r-vars').setAttribute('aria-pressed', String(L.vars))
+  ;($('#r-vars') as HTMLButtonElement).disabled = !hasDoc
 }
 
 function renderTabs() {

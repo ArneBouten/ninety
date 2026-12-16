@@ -37,6 +37,10 @@ import i33 from '@phosphor-icons/core/assets/regular/list-magnifying-glass.svg?r
 import i34 from '@phosphor-icons/core/assets/regular/tree-structure.svg?raw'
 import i35 from '@phosphor-icons/core/assets/regular/file-plus.svg?raw'
 import i36 from '@phosphor-icons/core/assets/regular/folder-open.svg?raw'
+import i37 from '@phosphor-icons/core/assets/duotone/folder-simple-duotone.svg?raw'
+import i38 from '@phosphor-icons/core/assets/duotone/table-duotone.svg?raw'
+import i39 from '@phosphor-icons/core/assets/duotone/question-duotone.svg?raw'
+import i40 from '@phosphor-icons/core/assets/duotone/swap-duotone.svg?raw'
 
 const icons: Record<string, string> = {
   'duotone:file-plus': i0,
@@ -76,6 +80,10 @@ const icons: Record<string, string> = {
   'regular:tree-structure': i34,
   'regular:file-plus': i35,
   'regular:folder-open': i36,
+  'duotone:folder-simple': i37,
+  'duotone:table': i38,
+  'duotone:question': i39,
+  'duotone:swap': i40,
 }
 
 export function icon(name: string, style: 'regular' | 'duotone' = 'regular', cls = 'i'): string {
