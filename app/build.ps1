@@ -1,6 +1,6 @@
 # Builds Ninety.exe into ..\dist. The web part is built outside OneDrive, so its
 # node_modules never sync.
-param([string]$Version = "0.2.0")
+param([string]$Version = "0.2.1")
 $ErrorActionPreference = "Stop"
 $app = $PSScriptRoot
 $work = Join-Path $env:LOCALAPPDATA "Ninety-build\frontend"

@@ -137,6 +137,7 @@ func openInMplusEditor(mplusExe, outPath string) error {
 	if !exists(ed) {
 		return fmt.Errorf("the Mplus Editor (Mpluswin.exe) isn't next to Mplus")
 	}
+	outPath = filepath.Clean(outPath)
 	return shellOpen(ed, `"`+outPath+`"`, filepath.Dir(outPath))
 }
 
@@ -145,5 +146,6 @@ func openDiagrammer(mplusExe, outPath string) error {
 	if !exists(d) {
 		return fmt.Errorf("the Mplus Diagrammer isn't installed next to Mplus")
 	}
+	outPath = filepath.Clean(outPath)
 	return shellOpen(d, `"`+outPath+`"`, filepath.Dir(outPath))
 }
