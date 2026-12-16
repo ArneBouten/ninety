@@ -113,6 +113,7 @@ func (s *Service) buildMenu() *application.Menu {
 	add(edit, "Find pre&vious", "Shift+F3", "find-prev")
 	add(edit, "R&eplace...", "CmdOrCtrl+H", "replace")
 	add(edit, "&Go to line...", "CmdOrCtrl+G", "goto")
+	add(edit, "Next pro&blem", "F8", "next-problem")
 	edit.AddSeparator()
 	add(edit, "Co&mment or uncomment lines", "CmdOrCtrl+/", "comment")
 
@@ -242,7 +243,7 @@ func (s *Service) SetMenuState(st MenuState) {
 	set("plots", st.Plots)
 	set("diagram", st.HasOut)
 	set("lavaan", st.HasDoc && !st.OutOnly)
-	for _, a := range []string{"undo", "redo", "find", "find-next", "find-prev", "replace", "goto", "comment", "select-all"} {
+	for _, a := range []string{"undo", "redo", "find", "find-next", "find-prev", "replace", "goto", "comment", "select-all", "next-problem"} {
 		set(a, st.HasDoc)
 	}
 	set("replace", st.HasDoc && !st.OutOnly)

@@ -2,6 +2,7 @@
 import { StreamLanguage, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags as t } from '@lezer/highlight'
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete'
+import { commandHelp, optionHelp } from './help'
 
 export const commands = ['TITLE', 'DATA', 'VARIABLE', 'DEFINE', 'ANALYSIS', 'MODEL', 'OUTPUT', 'SAVEDATA', 'PLOT', 'MONTECARLO',
   'MODEL INDIRECT', 'MODEL CONSTRAINT', 'MODEL TEST', 'MODEL PRIORS', 'MODEL POPULATION', 'MODEL MISSING',
@@ -100,14 +101,22 @@ export function completions(getVars: () => VarInfo[]) {
     }))
     const opt = before.match(/(\w+)\s*(=|IS|ARE)\s*[\w\s]*$/i)
     let extra: Completion[] = []
-    if (opt && values[opt[1].toUpperCase()]) extra = values[opt[1].toUpperCase()].map((v) => ({ label: v, type: 'enum', boost: 3 }))
+    if (opt && values[opt[1].toUpperCase()]) extra = values[opt[1].toUpperCase()].map((v) => ({ label: v, type: 'enum', boost: 3, info: valueInfo(opt[1].toUpperCase(), v) }))
     else if (atStart) extra = [
-      ...commands.map((c) => ({ label: c + ':', type: 'keyword', boost: 0 })),
-      ...allOptions.map((o) => ({ label: o, type: 'property', apply: o + ' = ', boost: -1 })),
+      ...commands.map((c) => ({ label: c + ':', type: 'keyword', boost: 0, info: commandHelp[c]?.text })),
+      ...allOptions.map((o) => ({ label: o, type: 'property', apply: o + ' = ', boost: -1, info: optionInfo(o) })),
     ]
     else extra = ['BY', 'ON', 'WITH', 'PON', 'PWITH', 'XWITH'].map((k) => ({ label: k, type: 'keyword', boost: -2 }))
     return { from, options: [...extra, ...vars], validFor: /^[\w.]*$/ }
   }
+}
+
+// The explanations from the hover help, shown next to the suggestions.
+function optionInfo(o: string): string | undefined {
+  for (const sec of Object.values(optionHelp)) if (sec[o]) return sec[o].text
+}
+function valueInfo(o: string, v: string): string | undefined {
+  for (const sec of Object.values(optionHelp)) if (sec[o]?.values?.[v]) return sec[o].values![v]
 }
 
 // ---- output ----

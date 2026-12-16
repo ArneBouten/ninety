@@ -357,6 +357,19 @@ func (s *Service) Check(text string) []prep.Problem {
 	return out
 }
 
+// Lint checks the input while it is being written: the full check for a saved input,
+// the syntax only for a new one.
+func (s *Service) Lint(path, text string) []prep.Problem {
+	if path == "" {
+		return s.Check(text)
+	}
+	p, err := prep.Check(path, text)
+	if err != nil {
+		return s.Check(text)
+	}
+	return p
+}
+
 // ---- export, Mplus programs ----
 
 // Export writes a folder that runs in plain Mplus and shows it.

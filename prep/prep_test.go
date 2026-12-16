@@ -350,3 +350,22 @@ func TestSyntaxWithDataProblem(t *testing.T) {
 		t.Errorf("want both problems: %+v", res.Problems)
 	}
 }
+
+func TestCheckWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "d.csv"), []byte("y1,y2,y3,y4,x\n1,2,3,4,5\n2,3,4,5,6\n3,4,5,6,8\n"), 0o644)
+	ps, err := Check(filepath.Join(dir, "m.inp"), "DATA: FILE = d.csv;\nMODEL: f BY y1-y4;\n  f ON z;\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range ps {
+		found = found || strings.Contains(p.Msg, "z") && p.Line == 3
+	}
+	if !found {
+		t.Errorf("unknown z not reported on line 3: %+v", ps)
+	}
+	if _, err := os.Stat(filepath.Join(dir, Dir, "d.dat")); err == nil {
+		t.Error("Check wrote the data")
+	}
+}

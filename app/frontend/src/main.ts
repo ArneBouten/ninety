@@ -8,6 +8,8 @@ import { bracketMatching, indentUnit } from '@codemirror/language'
 import { api, connect, type Init, type DataInfo, type Entry, type Question, type Problem, type Layout } from './api'
 import { mplus, mplusOut, completions, type VarInfo } from './mplus'
 import { outline, firstStop, type Item } from './outline'
+import { mplusLinter, mplusHover, assistTheme } from './assist'
+import { forEachDiagnostic, nextDiagnostic } from '@codemirror/lint'
 import { icon } from './icons'
 import logo from './logo.png'
 
@@ -208,9 +210,11 @@ function editorExtensions(): Extension[] {
     keymap.of([...completionKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab, { key: 'Mod-/', run: toggleComment }]),
     fontC.of(fontTheme(S.fontSize)),
     EditorView.contentAttributes.of({ 'aria-label': 'Mplus input' }),
+    mplusLinter(async (text) => { const d = cur(); return d && !d.outOnly ? api.lint(d.path, text) : null }),
+    mplusHover(() => cur()?.data?.vars ?? []), assistTheme,
     EditorView.updateListener.of((u) => {
       if (u.docChanged) onEdit(u)
-      if (u.selectionSet || u.docChanged) status()
+      if (u.selectionSet || u.docChanged || u.transactions.some((t) => t.effects.length)) status()
     }),
     EditorView.domEventHandlers({ paste: () => { setTimeout(checkPaste, 0) } }),
   ]
@@ -540,7 +544,7 @@ function shortcutsDialog() {
   const rows: [string, string][] = [
     ['Run Mplus', 'Alt+R or F5'], ['View plots', 'Alt+V'], ['View diagram', 'Alt+D'],
     ['New, open, save', 'Ctrl+N, Ctrl+O, Ctrl+S'], ['Save as', 'Ctrl+Shift+S'], ['Export for sharing', 'Ctrl+E'], ['Close tab', 'Ctrl+W'],
-    ['Find, find next, find previous', 'Ctrl+F, F3, Shift+F3'], ['Replace', 'Ctrl+H'], ['Go to line', 'Ctrl+G'], ['Comment or uncomment lines', 'Ctrl+/'],
+    ['Find, find next, find previous', 'Ctrl+F, F3, Shift+F3'], ['Next problem', 'F8'], ['Replace', 'Ctrl+H'], ['Go to line', 'Ctrl+G'], ['Comment or uncomment lines', 'Ctrl+/'],
     ['Files, variables, output', 'Ctrl+Shift+E, Ctrl+Shift+V, Ctrl+J'], ['Output full size', 'Ctrl+Shift+O'],
     ['Next and previous tab', 'Ctrl+Tab, Ctrl+Shift+Tab'], ['Zoom in, out, reset', 'Ctrl+=, Ctrl+-, Ctrl+0'], ['Mplus User\'s Guide', 'F1'],
   ]
@@ -781,7 +785,10 @@ function status() {
     const line = editor.state.doc.lineAt(h)
     pos = `Ln ${line.number}, Col ${h - line.from + 1}`
   }
-  el.innerHTML = `${left}<span class="grow"></span><span>${pos}</span>`
+  let errs = 0, warns = 0
+  if (d && editor) forEachDiagnostic(editor.state, (x) => { if (x.severity === 'error') errs++; else warns++ })
+  const probs = errs + warns ? `<button class="probs" data-act="next-problem" title="Go to the next problem (F8)">${errs ? `${icon('warning', 'regular', 'i s')}${errs}` : ''}${warns ? `${icon('warning-circle', 'regular', 'i s')}${warns}` : ''}</button>` : ''
+  el.innerHTML = `${left}<span class="grow"></span>${probs}<span>${pos}</span>`
   $('#outp')?.querySelector('.progress')?.remove()
   if (S.running) $('#outp')?.insertAdjacentHTML('afterbegin', '<div class="progress"></div>')
 }
@@ -844,6 +851,7 @@ async function act(a: string, el?: HTMLElement) {
     case 'replace': return openSearchPanel(editor)
     case 'goto': return gotoLine(editor)
     case 'comment': return toggleComment(editor)
+    case 'next-problem': editor.focus(); return nextDiagnostic(editor)
     case 'find-next': return findNext(lastView())
     case 'find-prev': return findPrevious(lastView())
     case 'select-all': {
@@ -1037,7 +1045,7 @@ function splitters() {
 
 // Shortcuts when there is no native menu (design preview, or a platform without one).
 function browserKeys() {
-  const map: Record<string, string> = { 'Ctrl+n': 'new', 'Ctrl+o': 'open', 'Ctrl+s': 'save', 'Ctrl+Shift+S': 'save-as', 'Ctrl+e': 'export', 'Ctrl+w': 'close-tab', 'Alt+r': 'run', 'Alt+v': 'plots', 'Alt+d': 'diagram', 'Ctrl+j': 'toggle-output', 'Ctrl+Shift+E': 'toggle-files', 'Ctrl+Shift+V': 'toggle-vars', 'Ctrl+Shift+O': 'toggle-outmax', 'F5': 'run' }
+  const map: Record<string, string> = { 'Ctrl+n': 'new', 'Ctrl+o': 'open', 'Ctrl+s': 'save', 'Ctrl+Shift+S': 'save-as', 'Ctrl+e': 'export', 'Ctrl+w': 'close-tab', 'Alt+r': 'run', 'Alt+v': 'plots', 'Alt+d': 'diagram', 'Ctrl+j': 'toggle-output', 'Ctrl+Shift+E': 'toggle-files', 'Ctrl+Shift+V': 'toggle-vars', 'Ctrl+Shift+O': 'toggle-outmax', 'F5': 'run', 'F8': 'next-problem' }
   document.addEventListener('keydown', (e) => {
     const k = (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.shiftKey && (e.ctrlKey || e.metaKey) ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key
     const a = map[k]

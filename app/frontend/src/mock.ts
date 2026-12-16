@@ -194,6 +194,7 @@ export const mock = {
         outPath: a[0].replace(/\.inp$/, '.out'), out: q.get('noout') ? '' : q.get('err') ? out.replace('INPUT READING TERMINATED NORMALLY', '*** ERROR in MODEL command\n  Unknown variable(s) in a BY statement:  AUTF5\n\nINPUT READING TERMINATED NORMALLY') : out,
         outTime: Date.now() - 600000, plots: false,
       }
+      case 'Lint': return /\bON\s+agee\b/i.test(a[1]) ? [{ level: 'error', line: a[1].split('\n').findIndex((l: string) => /agee/.test(l)) + 1, msg: 'agee is not in NAMES. Did you mean age?' }] : []
       case 'Exists': return !/only/.test(a[0])
       case 'Folder': return [
         { name: 'bpnf_cfa.inp', path: '', kind: 'inp' }, { name: 'bpnf_sem.inp', path: '', kind: 'inp' },

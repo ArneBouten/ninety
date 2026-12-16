@@ -148,8 +148,23 @@ func Data(path, src string) (*DataInfo, error) {
 	return res.Data, nil
 }
 
+// Check finds the problems Prepare would find, for checks while typing. It writes
+// neither the full input nor the data.
+func Check(path, src string) ([]Problem, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	res := &Result{Input: abs}
+	if _, err := build(res, filepath.Dir(abs), src, buildOpts{check: true}); err != nil {
+		return nil, err
+	}
+	return res.Problems, nil
+}
+
 type buildOpts struct {
 	dataOnly bool
+	check    bool   // find the problems, write no data
 	export   string // folder to write a self-contained copy into
 	subset   bool   // export only the variables the model uses
 }
@@ -408,6 +423,9 @@ func convertAndFill(res *Result, di *DataInfo, nd, outDir, dir, text string, inf
 		}
 	}
 
+	if o.check {
+		return text
+	}
 	// Write the data when it isn't current.
 	target := filepath.Join(outDir, datName)
 	if info.HasNames || o.export != "" || missCode != "" || !upToDate(target, nd, di.Path, answers) {

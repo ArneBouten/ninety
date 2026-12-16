@@ -299,3 +299,7 @@ dialog ul { margin: 0 0 14px; padding-left: 18px; color: var(--soft) }
 kbd { font: 11.5px var(--mono); padding: 1px 5px; border: 1px solid var(--frame); border-bottom-width: 2px; border-radius: 4px; background: var(--panel) }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.status .probs { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; color: var(--soft); font-size: 12px }
+.status .probs svg { margin-left: 4px }
+.status .probs:hover { color: var(--ink) }
+.cm-tooltip.cm-completionInfo { background: var(--panel); color: var(--ink); border: 1px solid var(--frame); border-radius: 6px; padding: 7px 10px; max-width: 320px; font: 12.5px/1.45 var(--ui) }
