@@ -7,3 +7,6 @@ app/frontend/node_modules/
 app/frontend/dist/*
 !app/frontend/dist/.gitkeep
 app/build/
+
+# Ninety's working folder next to an input
+.ninety/
