@@ -130,11 +130,15 @@ func check(name, mc, ex, mplus, dir string) result {
 	if err := toCSV(filepath.Join(dir, dat), filepath.Join(dir, "data.csv"), names, miss); err != nil {
 		return result{name, "skip", err.Error()}
 	}
-	short := reNames.ReplaceAllString(exText, "")
-	short = reMiss.ReplaceAllString(short, "")
+	// Remove NAMES, MISSING and (when Ninety can write it) USEVARIABLES from VARIABLE only.
+	vs, ve := variableSection(exText)
+	sec := exText[vs:ve]
+	sec = reNames.ReplaceAllString(sec, "")
+	sec = reMiss.ReplaceAllString(sec, "")
 	if tidy.Inspect(reUsev.ReplaceAllString(exText, "")).Manual == "" {
-		short = reUsev.ReplaceAllString(short, "")
+		sec = reUsev.ReplaceAllString(sec, "")
 	}
+	short := exText[:vs] + sec + exText[ve:]
 	short = strings.Replace(short, m[0], "FILE = data.csv;", 1)
 	write(filepath.Join(dir, "ninety.inp"), short)
 	res, err := prep.Prepare(filepath.Join(dir, "ninety.inp"), short)
@@ -146,7 +150,9 @@ func check(name, mc, ex, mplus, dir string) result {
 	}
 	if len(res.Questions) > 0 {
 		for _, q := range res.Questions {
-			prep.Answer(filepath.Join(dir, "ninety.inp"), q.DataFile, q.Code, false)
+			var m float64
+			_, err := fmt.Sscan(miss, &m)
+			prep.Answer(filepath.Join(dir, "ninety.inp"), q.DataFile, q.Code, err == nil && m == q.Code)
 		}
 		res, _ = prep.Prepare(filepath.Join(dir, "ninety.inp"), short)
 	}
@@ -169,6 +175,23 @@ func check(name, mc, ex, mplus, dir string) result {
 	}
 	r.status, r.detail = "same", fmt.Sprintf("N %s, parameters %s, loglik %s", first(reObs, got), first(rePar, got), first(reLL, got))
 	return r
+}
+
+var reHeader = regexp.MustCompile(`(?im)^\s*(TITLE|DATA|VARIABLE|DEFINE|ANALYSIS|MODEL|OUTPUT|SAVEDATA|PLOT|MONTECARLO)\b[^:;\n]*:`)
+
+// variableSection returns the byte range of the VARIABLE command.
+func variableSection(text string) (int, int) {
+	locs := reHeader.FindAllStringSubmatchIndex(text, -1)
+	for i, l := range locs {
+		if strings.EqualFold(text[l[2]:l[3]], "VARIABLE") {
+			end := len(text)
+			if i+1 < len(locs) {
+				end = locs[i+1][0]
+			}
+			return l[0], end
+		}
+	}
+	return 0, 0
 }
 
 func expand(list string) []string {
@@ -204,8 +227,15 @@ func toCSV(datPath, csvPath string, names []string, miss string) error {
 		if len(f) != len(names) {
 			return fmt.Errorf("data rows have %d values, NAMES has %d", len(f), len(names))
 		}
+		var mv float64
+		hasMiss := miss != "" && miss != "*" && miss != "."
+		if hasMiss {
+			fmt.Sscan(miss, &mv)
+		}
 		for i, v := range f {
-			if v == "*" || v == "." || (miss != "" && v == miss) {
+			var x float64
+			_, err := fmt.Sscan(v, &x)
+			if v == "*" || v == "." || (hasMiss && err == nil && x == mv) {
 				f[i] = "NA"
 			}
 		}
