@@ -107,6 +107,11 @@ Ninety is tested at three levels:
   once the Ninety way, from a CSV file and without `NAMES`, `USEVARIABLES` and
   `MISSING`. Both runs must give the same number of observations, parameters,
   loglikelihood and chi-square. `go run ./tools/ugcheck -examples <folder>` repeats this.
+  In December 2026, all 157 examples that could be compared this way gave the same
+  results, including two- and three-level, cross-classified, mixture, survival and
+  Bayesian models. The other 40 are skipped for now because their Monte Carlo data
+  have extra columns or variable-specific missing codes that the test cannot yet
+  turn into a CSV file.
 
 The data stay on your computer. Ninety has no accounts, no telemetry and works offline.
 
